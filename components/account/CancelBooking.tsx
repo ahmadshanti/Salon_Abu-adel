@@ -1,16 +1,20 @@
 import * as Crypto from 'expo-crypto';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Linking, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { X } from 'lucide-react-native';
+import { Linking, Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RESCHEDULE_MAX, dayChip, dayInWords, formatSlot, formatWhen, salonDay, type RescheduleDay } from '../../lib/bookings';
 import { cancelMyBooking, getRescheduleOptions, rescheduleMyBooking } from '../../lib/data';
 import { CANCEL_MESSAGES, GROUP_NO_MOVE, RESCHEDULE_MESSAGES as REFUSAL, type RescheduleRefusal } from '../../lib/queries';
-import { colors, font, radius, space, TOUCH } from '../../lib/theme';
+import { colors, hairline, layout, radius, space, TOUCH, ui } from '../../lib/theme';
 import { whatsappUrl } from '../../lib/whatsapp';
-import { Alert } from '../Alert';
-import { AppText } from '../AppText';
-import { Button } from '../Button';
-import { Chip } from '../Chip';
+import { Button } from '../ui/Button';
+import { Chip } from '../ui/Chip';
+import { Notice } from '../ui/Notice';
+import { PressableScale } from '../ui/PressableScale';
+import { useScreenMargin } from '../ui/Screen';
+import { Skeleton } from '../ui/Skeleton';
+import { Text } from '../ui/Text';
 
 /*
   The website's CancelBooking (src/components/booking/CancelBooking.tsx). «ألغِ الموعد» opens a sheet: on top «بدك
@@ -18,6 +22,8 @@ import { Chip } from '../Chip';
   which cancels. Less than 2 hours before the start neither is possible from the app; the customer is sent to the
   salon on WhatsApp instead. Two services in one booking can't be moved (P0064): the sheet only cancels, and the
   first's card cancels both or the second alone.
+  D6: the same sheet (iOS's page sheet) in the app's components: the days and times as on احجز, the cancel as red
+  text (never a red fill), the move's confirm red (a booking button).
 */
 
 type Props = {
@@ -41,6 +47,7 @@ type Moved = { starts_at: string; barber_name_ar: string };
 
 export function CancelBooking({ bookingId, code, startsAt, cancellable, barberId, barbers, rescheduleCount, inGroup, pairSecond, onChanged }: Props) {
   const insets = useSafeAreaInsets();
+  const margin = useScreenMargin();
   const [open, setOpen] = useState(false);
   const [moved, setMoved] = useState<Moved | null>(null);
   const [cancelling, setCancelling] = useState(false);
@@ -49,13 +56,18 @@ export function CancelBooking({ bookingId, code, startsAt, cancellable, barberId
 
   if (cancelError === 'too_late' || !cancellable) {
     return (
-      <AppText style={styles.muted}>
-        الإلغاء وتغيير الوقت من الموقع يتوقفان قبل الموعد بساعتين. إذا لم تستطع الحضور{' '}
-        <AppText style={styles.link} onPress={() => Linking.openURL(contact).catch(() => {})} accessibilityRole="link">
-          تواصل مع الصالون
-        </AppText>
-        .
-      </AppText>
+      <View style={styles.late}>
+        <Text variant="footnote" tone="muted">
+          الإلغاء وتغيير الوقت من الموقع يتوقفان قبل الموعد بساعتين. إذا لم تستطع الحضور تواصل مع الصالون.
+        </Text>
+        <Button
+          title="تواصل مع الصالون"
+          variant="plain"
+          size="small"
+          onPress={() => Linking.openURL(contact).catch(() => {})}
+          style={styles.start}
+        />
+      </View>
     );
   }
 
@@ -83,33 +95,26 @@ export function CancelBooking({ bookingId, code, startsAt, cancellable, barberId
 
   return (
     <>
-      <Button variant="danger" onPress={() => setOpen(true)} style={styles.start}>
-        ألغِ الموعد
-      </Button>
+      <Button title="ألغِ الموعد أو غيّر وقته" variant="plain" size="small" onPress={() => setOpen(true)} style={styles.start} />
       <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
         <View style={styles.sheet}>
-          <View style={styles.head}>
-            <AppText style={styles.title} accessibilityRole="header">
+          <View style={[styles.head, { paddingHorizontal: margin }]}>
+            <Text variant="title" style={styles.title} accessibilityRole="header">
               {moved ? 'تغيّر وقت موعدك' : inGroup ? 'ألغِ الموعد' : 'بدك تغيّر الوقت؟'}
-            </AppText>
-            <Pressable
-              onPress={close}
-              accessibilityRole="button"
-              accessibilityLabel="إغلاق"
-              style={({ pressed }) => [styles.close, pressed && styles.closePressed]}
-            >
-              <AppText style={styles.closeText}>×</AppText>
-            </Pressable>
+            </Text>
+            <PressableScale onPress={close} accessibilityRole="button" accessibilityLabel="إغلاق" style={styles.close}>
+              <View style={styles.closeDisc}>
+                <X size={16} color={colors.inkMuted} strokeWidth={2.5} />
+              </View>
+            </PressableScale>
           </View>
 
           {moved ? (
-            <View style={[styles.body, styles.part, { paddingBottom: insets.bottom + space[8] }]}>
-              <AppText style={styles.movedTo} accessibilityLiveRegion="polite">
-                تمام، موعدك صار <AppText style={font(600)}>{formatWhen(moved.starts_at)}</AppText> مع {moved.barber_name_ar}.
-              </AppText>
-              <Button variant="primary" block onPress={close}>
-                تمام
-              </Button>
+            <View style={[styles.part, { paddingHorizontal: margin, paddingBottom: insets.bottom + space[8] }]}>
+              <Text variant="body" accessibilityLiveRegion="polite">
+                تمام، موعدك صار <Text weight={600}>{formatWhen(moved.starts_at)}</Text> مع {moved.barber_name_ar}.
+              </Text>
+              <Button title="تمام" variant="primary" block onPress={close} />
             </View>
           ) : (
             <Reschedule
@@ -120,24 +125,43 @@ export function CancelBooking({ bookingId, code, startsAt, cancellable, barberId
               moved={rescheduleCount >= RESCHEDULE_MAX}
               inGroup={inGroup}
               bottomInset={insets.bottom}
+              margin={margin}
               onMoved={setMoved}
               cancelPart={
                 <View style={styles.cancelPart}>
-                  {(cancelError === 'changed' || cancelError === 'failed') && <Alert>{CANCEL_MESSAGES[cancelError]}</Alert>}
+                  {(cancelError === 'changed' || cancelError === 'failed') && <Notice>{CANCEL_MESSAGES[cancelError]}</Notice>}
                   {pairSecond ? (
                     <>
                       {/* The first cancels both (cancel_my_booking); the second only itself. */}
-                      <Button variant="danger" block disabled={cancelling} onPress={() => cancel(bookingId)}>
-                        {cancelling ? 'جارٍ الإلغاء…' : 'ألغِ الموعد كله'}
-                      </Button>
-                      <Button variant="danger" block disabled={cancelling} onPress={() => cancel(pairSecond.id)}>
-                        {cancelling ? 'جارٍ الإلغاء…' : `ألغِ ${pairSecond.name_ar} بس`}
-                      </Button>
+                      <Button
+                        title={cancelling ? 'جارٍ الإلغاء…' : 'ألغِ الموعد كله'}
+                        variant="plain"
+                        destructive
+                        block
+                        disabled={cancelling}
+                        haptic="warning"
+                        onPress={() => cancel(bookingId)}
+                      />
+                      <Button
+                        title={cancelling ? 'جارٍ الإلغاء…' : `ألغِ ${pairSecond.name_ar} بس`}
+                        variant="plain"
+                        destructive
+                        block
+                        disabled={cancelling}
+                        haptic="warning"
+                        onPress={() => cancel(pairSecond.id)}
+                      />
                     </>
                   ) : (
-                    <Button variant="danger" block disabled={cancelling} onPress={() => cancel(bookingId)}>
-                      {cancelling ? 'جارٍ الإلغاء…' : inGroup ? 'ألغِ الموعد' : 'لا، ألغي الموعد'}
-                    </Button>
+                    <Button
+                      title={cancelling ? 'جارٍ الإلغاء…' : inGroup ? 'ألغِ الموعد' : 'لا، ألغي الموعد'}
+                      variant="plain"
+                      destructive
+                      block
+                      disabled={cancelling}
+                      haptic="warning"
+                      onPress={() => cancel(bookingId)}
+                    />
                   )}
                 </View>
               }
@@ -159,6 +183,7 @@ function Reschedule({
   moved,
   inGroup,
   bottomInset,
+  margin,
   onMoved,
   cancelPart,
 }: {
@@ -170,6 +195,7 @@ function Reschedule({
   moved: boolean;
   inGroup: boolean;
   bottomInset: number;
+  margin: number;
   onMoved: (to: Moved) => void;
   cancelPart: ReactNode;
 }) {
@@ -245,12 +271,14 @@ function Reschedule({
     <>
       <ScrollView
         style={styles.body}
-        contentContainerStyle={{ paddingBottom: (showBar ? space[4] : bottomInset + space[8]) }}
+        contentContainerStyle={{ paddingHorizontal: margin, paddingBottom: showBar ? space[4] : bottomInset + space[8] }}
         keyboardShouldPersistTaps="handled"
       >
         {closed && problem ? (
           <View style={styles.part}>
-            <AppText style={styles.muted}>{REFUSAL[problem].text}</AppText>
+            <Text variant="callout" tone="muted">
+              {REFUSAL[problem].text}
+            </Text>
           </View>
         ) : (
           <View style={styles.part}>
@@ -260,7 +288,7 @@ function Reschedule({
                   <Chip
                     key={b.id}
                     label={`${b.name_ar}${b.id === barberId ? ' (حلاقك)' : ''}`}
-                    on={b.id === barber}
+                    selected={b.id === barber}
                     onPress={() => {
                       if (b.id === barber) return;
                       setBarber(b.id);
@@ -273,22 +301,32 @@ function Reschedule({
             )}
 
             {current?.kind === 'error' ? (
-              <Alert action={{ label: 'أعد المحاولة', onPress: () => setReloads((n) => n + 1) }}>{REFUSAL[current.refusal].text}</Alert>
+              <Notice action={{ label: 'أعد المحاولة', onPress: () => setReloads((n) => n + 1) }}>{REFUSAL[current.refusal].text}</Notice>
             ) : !ready ? (
-              <AppText style={styles.hint}>جارٍ تحميل الأوقات…</AppText>
+              <TimesSkeleton />
             ) : !ready.days.some((d) => d.slots.length > 0) ? (
-              <AppText style={styles.noTimes}>ما في أوقات فاضية عند هالحلاق بالأيام الجاية.</AppText>
+              <View style={styles.noTimes}>
+                <Text variant="callout" tone="muted" align="center">
+                  ما في أوقات فاضية عند هالحلاق بالأيام الجاية.
+                </Text>
+              </View>
             ) : (
               <>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.dayStrip} contentContainerStyle={styles.dayRow}>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  style={{ marginHorizontal: -margin }}
+                  contentContainerStyle={[styles.dayRow, { paddingHorizontal: margin }]}
+                >
                   {ready.days.map((d) => {
                     const label = dayChip(d.day, ready.at);
                     const note = d.closed ? 'مغلق' : d.slots.length === 0 ? 'ممتلئ' : null;
                     const on = d.day === day;
                     return (
-                      <Pressable
+                      <PressableScale
                         key={d.day}
                         disabled={!!note}
+                        haptic="selection"
                         onPress={() => {
                           setDay(d.day);
                           setSlot(null);
@@ -298,9 +336,13 @@ function Reschedule({
                         accessibilityLabel={`${label.name}، ${note ?? label.date}`}
                         style={[styles.day, on && styles.dayOn, note && styles.dayBlocked]}
                       >
-                        <AppText style={[styles.dayName, on && styles.dayTextOn, note && styles.dayMuted]}>{label.name}</AppText>
-                        <AppText style={[styles.dayDate, on && styles.dayTextOn, note && styles.dayMuted]}>{note ?? label.date}</AppText>
-                      </Pressable>
+                        <Text variant="callout" weight={600} align="center" tone={on ? 'onAccent' : note ? 'muted' : 'ink'}>
+                          {label.name}
+                        </Text>
+                        <Text variant="footnote" align="center" tabular tone={on ? 'onAccent' : 'muted'}>
+                          {note ?? label.date}
+                        </Text>
+                      </PressableScale>
                     );
                   })}
                 </ScrollView>
@@ -310,15 +352,18 @@ function Reschedule({
                       <View key={i} style={styles.timeRow}>
                         {row.map((iso, j) =>
                           iso ? (
-                            <Pressable
+                            <PressableScale
                               key={iso}
+                              haptic="selection"
                               onPress={() => setSlot(iso)}
                               accessibilityRole="button"
                               accessibilityState={{ selected: iso === slot }}
                               style={[styles.time, iso === slot && styles.timeOn]}
                             >
-                              <AppText style={[styles.timeText, iso === slot && styles.timeTextOn]}>{formatSlot(iso)}</AppText>
-                            </Pressable>
+                              <Text variant="callout" weight={600} tabular align="center" tone={iso === slot ? 'onAccent' : 'ink'}>
+                                {formatSlot(iso)}
+                              </Text>
+                            </PressableScale>
                           ) : (
                             <View key={`gap${j}`} style={styles.timeGap} />
                           ),
@@ -330,7 +375,7 @@ function Reschedule({
               </>
             )}
 
-            {problem && <Alert>{REFUSAL[problem].text}</Alert>}
+            {problem && <Notice>{REFUSAL[problem].text}</Notice>}
           </View>
         )}
 
@@ -339,16 +384,44 @@ function Reschedule({
 
       {/* Pinned to the sheet's bottom while the times scroll: the choice and the red confirm (a booking button). */}
       {showBar && slot && (
-        <View style={[styles.confirmBar, { paddingBottom: bottomInset + space[4] }]}>
-          <AppText style={styles.confirmWhen}>
-            الوقت الجديد: <AppText style={font(600)}>{formatWhen(slot)}</AppText>
-          </AppText>
-          <Button variant="book" block onPress={confirm} disabled={sending}>
-            {sending ? 'جارٍ تغيير الوقت…' : 'غيّر الموعد'}
-          </Button>
+        <View style={[styles.confirmBar, { paddingHorizontal: margin, paddingBottom: bottomInset + space[4] }]}>
+          <Text variant="callout">
+            الوقت الجديد: <Text weight={600}>{formatWhen(slot)}</Text>
+          </Text>
+          <Button
+            title={sending ? 'جارٍ تغيير الوقت…' : 'غيّر الموعد'}
+            variant="book"
+            block
+            onPress={confirm}
+            disabled={sending}
+            loading={sending}
+            haptic="success"
+          />
         </View>
       )}
     </>
+  );
+}
+
+/** The days and a few rows of times, while they load. */
+function TimesSkeleton() {
+  return (
+    <View style={styles.part} accessibilityLabel="جارٍ تحميل الأوقات…">
+      <View style={styles.dayRow}>
+        {[0, 1, 2, 3].map((i) => (
+          <Skeleton key={i} width={layout.button + space[6]} height={layout.button + space[4]} />
+        ))}
+      </View>
+      {[0, 1, 2].map((r) => (
+        <View key={r} style={styles.timeRow}>
+          {[0, 1, 2].map((i) => (
+            <View key={i} style={styles.timeGap}>
+              <Skeleton height={layout.row} />
+            </View>
+          ))}
+        </View>
+      ))}
+    </View>
   );
 }
 
@@ -365,88 +438,64 @@ function rowsOf3(list: string[]): (string | null)[][] {
 
 const styles = StyleSheet.create({
   start: { alignSelf: 'flex-start' },
-  muted: { fontSize: 14, lineHeight: 14 * 1.7, color: colors.inkMuted },
-  link: { ...font(500), fontSize: 14, color: colors.accentInk, textDecorationLine: 'underline' },
-  sheet: { flex: 1, backgroundColor: colors.ground },
+  late: { alignItems: 'flex-start' },
+  sheet: { flex: 1, backgroundColor: ui.background, direction: 'rtl' },
   head: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: space[3],
-    paddingTop: space[4],
-    paddingBottom: space[3],
-    paddingHorizontal: space[6],
+    paddingTop: space[5],
+    paddingBottom: space[4],
   },
-  title: { ...font(700), fontSize: 20, lineHeight: 20 * 1.35, flex: 1 },
-  close: { width: TOUCH, height: TOUCH, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
-  closePressed: { backgroundColor: colors.surfaceSunk },
-  closeText: { fontSize: 28, lineHeight: 32, color: colors.inkMuted, textAlign: 'center' },
-  body: { flex: 1, paddingHorizontal: space[6] },
+  title: { flex: 1 },
+  close: { width: TOUCH, height: TOUCH, alignItems: 'flex-end', justifyContent: 'center' },
+  closeDisc: { width: 30, height: 30, borderRadius: radius.pill, backgroundColor: ui.fill, alignItems: 'center', justifyContent: 'center' },
+  body: { flex: 1 },
   part: { gap: space[4] },
   cancelPart: {
-    gap: space[3],
+    gap: space[1],
     marginTop: space[6],
-    paddingTop: space[4],
-    borderTopWidth: 1,
-    borderTopColor: colors.line,
+    paddingTop: space[3],
+    borderTopWidth: hairline,
+    borderTopColor: ui.separator,
   },
-  movedTo: { fontSize: 16, lineHeight: 16 * 1.6 },
-  hint: { fontSize: 14, lineHeight: 21, color: colors.inkMuted },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2] },
-  dayStrip: { marginHorizontal: -space[6] },
-  dayRow: { gap: space[2], paddingVertical: space[1], paddingHorizontal: space[6] },
+  dayRow: { flexDirection: 'row', gap: space[2], paddingVertical: space[1] },
   day: {
-    minWidth: 76,
-    minHeight: 64,
+    minWidth: layout.button + space[6],
+    minHeight: layout.button + space[4],
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 2,
     paddingVertical: space[2],
     paddingHorizontal: space[3],
-    borderWidth: 1,
+    borderWidth: hairline,
     borderColor: colors.lineStrong,
     borderRadius: radius.md,
+    backgroundColor: ui.card,
   },
   dayOn: { borderColor: colors.accent, backgroundColor: colors.accent },
-  dayBlocked: { borderStyle: 'dashed', borderColor: colors.line, backgroundColor: 'transparent' },
-  dayName: { ...font(600), fontSize: 15, lineHeight: 22, textAlign: 'center' },
-  dayDate: { fontSize: 13, lineHeight: 19, opacity: 0.85, textAlign: 'center' },
-  dayTextOn: { color: colors.onAccent },
-  dayMuted: { color: colors.inkMuted },
+  dayBlocked: { borderStyle: 'dashed', backgroundColor: ui.fill },
   times: { gap: space[2] },
   timeRow: { flexDirection: 'row', gap: space[2] },
   time: {
     flex: 1,
-    minHeight: 48,
-    padding: space[2],
-    borderWidth: 1,
-    borderColor: colors.lineStrong,
-    borderRadius: radius.md,
+    minHeight: layout.row,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  timeGap: { flex: 1 },
-  timeOn: { borderColor: colors.accent, backgroundColor: colors.accent },
-  timeText: { ...font(500), fontSize: 15, lineHeight: 20, textAlign: 'center', fontVariant: ['tabular-nums'] },
-  timeTextOn: { color: colors.onAccent },
-  noTimes: {
-    padding: space[4],
-    borderWidth: 1,
-    borderStyle: 'dashed',
+    borderWidth: hairline,
     borderColor: colors.lineStrong,
     borderRadius: radius.md,
-    backgroundColor: colors.surfaceSunk,
-    color: colors.inkMuted,
-    fontSize: 15,
-    textAlign: 'center',
+    backgroundColor: ui.card,
   },
+  timeOn: { borderColor: colors.accent, backgroundColor: colors.accent },
+  timeGap: { flex: 1 },
+  noTimes: { padding: layout.cardPadding, borderRadius: radius.md, borderWidth: hairline, borderStyle: 'dashed', borderColor: colors.lineStrong },
   confirmBar: {
     gap: space[2],
     paddingTop: space[3],
-    paddingHorizontal: space[6],
-    backgroundColor: colors.ground,
-    borderTopWidth: 1,
-    borderTopColor: colors.line,
+    backgroundColor: ui.card,
+    borderTopWidth: hairline,
+    borderTopColor: ui.separator,
   },
-  confirmWhen: { fontSize: 15, lineHeight: 22 },
 });

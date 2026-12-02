@@ -3,15 +3,26 @@ import { StyleSheet, TextInput, View } from 'react-native';
 import { updateMyProfile } from '../../lib/data';
 import { isSingleWord } from '../../lib/person-name';
 import type { Profile } from '../../lib/queries';
-import { colors, radius, space } from '../../lib/theme';
-import { Alert } from '../Alert';
-import { AppText } from '../AppText';
-import { Button } from '../Button';
+import { space } from '../../lib/theme';
 import { PhoneField, fieldInput, initialPhoneValue, type PhoneValue } from '../PhoneField';
 import { TextField } from '../TextField';
+import { Button } from '../ui/Button';
+import { Notice } from '../ui/Notice';
+import { Text } from '../ui/Text';
 
 /** «بياناتي» (the website's ProfileForm): the name, the area (optional) and the number the account signs in with. */
-export function ProfileForm({ userId, email, profile }: { userId: string; email: string | null; profile: Profile }) {
+export function ProfileForm({
+  userId,
+  email,
+  profile,
+  onSaved,
+}: {
+  userId: string;
+  email: string | null;
+  profile: Profile;
+  /** Saved: what was sent (حسابي's card shows the new name and number). */
+  onSaved?: (profile: Profile) => void;
+}) {
   const areaRef = useRef<ComponentRef<typeof TextInput>>(null);
   const phoneRef = useRef<ComponentRef<typeof TextInput>>(null);
   const [name, setName] = useState(profile.full_name ?? '');
@@ -31,6 +42,7 @@ export function ProfileForm({ userId, email, profile }: { userId: string; email:
     const r = await updateMyProfile(userId, { full_name: name, area, phone: phone.value });
     if (r.ok) {
       setSaved(name.trim());
+      onSaved?.({ full_name: name.trim() || null, area: area.trim() || null, phone: phone.value || null });
       return setState({ kind: 'ok' });
     }
     setState({ kind: 'error', error: r.error, field: r.field });
@@ -39,11 +51,11 @@ export function ProfileForm({ userId, email, profile }: { userId: string; email:
   return (
     <View>
       {email && (
-        <AppText style={styles.lede}>
+        <Text variant="callout" tone="muted" style={styles.lede}>
           البريد: {'⁦'}
           {email}
           {'⁩'}
-        </AppText>
+        </Text>
       )}
       <TextField
         label="الاسم"
@@ -73,31 +85,28 @@ export function ProfileForm({ userId, email, profile }: { userId: string; email:
       <TextField label="رقم الجوال">
         <PhoneField ref={phoneRef} defaultPhone={profile.phone} onChange={setPhone} invalid={err('phone')} />
       </TextField>
-      {state.kind === 'error' && <Alert>{state.error}</Alert>}
+      {state.kind === 'error' && <Notice style={formStyles.done}>{state.error}</Notice>}
       {state.kind === 'ok' && (
-        <AppText style={styles.notice} accessibilityLiveRegion="polite">
+        <Text variant="callout" tone="accent" style={styles.done} accessibilityLiveRegion="polite">
           حُفظت بياناتك. ستُملأ تلقائياً في طلبك القادم.
-        </AppText>
+        </Text>
       )}
-      <Button variant="primary" block onPress={submit} disabled={state.kind === 'busy'}>
-        {state.kind === 'busy' ? 'جارٍ الحفظ…' : 'احفظ بياناتي'}
-      </Button>
+      <Button
+        title={state.kind === 'busy' ? 'جارٍ الحفظ…' : 'احفظ بياناتي'}
+        variant="primary"
+        block
+        onPress={submit}
+        disabled={state.kind === 'busy'}
+        haptic="success"
+      />
     </View>
   );
 }
 
 export const formStyles = StyleSheet.create({
-  lede: { fontSize: 15, lineHeight: 15 * 1.7, color: colors.inkMuted, marginBottom: space[3] },
-  notice: {
-    marginBottom: space[3],
-    padding: space[4],
-    borderWidth: 1,
-    borderColor: colors.lineStrong,
-    borderRadius: radius.hair,
-    backgroundColor: colors.surfaceSunk,
-    fontSize: 15,
-    lineHeight: 15 * 1.7,
-  },
+  lede: { marginBottom: space[4] },
+  // A saved / changed line, over the button.
+  done: { marginBottom: space[4] },
 });
 
 const styles = formStyles;

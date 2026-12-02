@@ -1,26 +1,36 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Linking, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyRound, LogOut, MessageCircle, UserRound } from 'lucide-react-native';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { Linking, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AppText } from '../../components/AppText';
-import { Button } from '../../components/Button';
 import { ChangePasswordForm } from '../../components/account/ChangePasswordForm';
 import { DeleteAccount } from '../../components/account/DeleteAccount';
 import { MyBookings, type BookingsData } from '../../components/account/MyBookings';
 import { ProfileForm } from '../../components/account/ProfileForm';
+import { WishlistGrid } from '../../components/account/WishlistGrid';
 import { BrandMark } from '../../components/brand/BrandMark';
+import { Button } from '../../components/ui/Button';
+import { LargeHeaderScrollView } from '../../components/ui/LargeHeader';
+import { ListGroup, ListRow } from '../../components/ui/List';
+import { Screen, useScreenMargin } from '../../components/ui/Screen';
+import { Sheet } from '../../components/ui/Sheet';
+import { Skeleton } from '../../components/ui/Skeleton';
+import { Text } from '../../components/ui/Text';
 import { shownEmail } from '../../lib/account';
 import { getBarbers, getMyBookings, getMyFlag, getMyProfile } from '../../lib/data';
 import type { Profile } from '../../lib/queries';
 import { signOutLocal, useSession } from '../../lib/session';
-import { colors, font, radius, space, TOUCH, type } from '../../lib/theme';
-import { forgotPasswordUrl } from '../../lib/whatsapp';
+import { colors, hairline, layout, radius, space, text, ui } from '../../lib/theme';
+import { forgotPasswordUrl, whatsappChatUrl } from '../../lib/whatsapp';
 
 /*
-  حسابي, the website's /account in its AuthShell card: «مواعيدي» (cancel and move), «بياناتي», «كلمة المرور», and
-  «حذف الحساب» (step 8: the App Store's in-app deletion), «خروج» at the foot. Signed out, the same card offers «ادخل» and «أنشئ حساباً» (the sign-in sheet). The bookings load
-  again each time the tab is shown and on pull, so one cancelled on the site is gone when the customer comes back.
-  The website's «طلباتي» and «المفضلة» have no app screen yet.
+  حسابي (D6). Signed in: the name as the large title, a profile card (the initial in a green circle, the name, the
+  number), «مواعيدي» (the coming booking as a card on top, the history as rows), «المفضلة» as a grid, then grouped
+  rows: «بياناتي» and «كلمة المرور» (each a sheet with the website's form), «تواصل مع الصالون», «خروج»; then «حذف
+  الحساب» alone in red text (the App Store's in-app deletion, a confirm sheet); then the credit in caption size.
+  Signed out: the seal, one line about what an account gives, «ادخل» and «أنشئ حساباً» (the sign-in sheet), and the
+  phone's «المفضلة» when it has something. The bookings load again each time the tab is shown and on pull, so one
+  cancelled on the site is gone when the customer comes back. The website's «طلباتي» has no app screen yet.
 */
 
 export default function AccountScreen() {
@@ -28,103 +38,108 @@ export default function AccountScreen() {
   // Just deleted: says so once, then home (the session is already gone).
   const [deleted, setDeleted] = useState<number | null>(null);
   if (deleted !== null) return <Deleted bookingsCancelled={deleted} onDone={() => setDeleted(null)} />;
-  if (loading) return <View style={styles.root} />;
+  if (loading) return <Screen>{null}</Screen>;
   if (!session) return <SignedOut />;
   return <SignedIn key={session.user.id} userId={session.user.id} email={shownEmail(session.user.email)} onDeleted={setDeleted} />;
-}
-
-function Deleted({ bookingsCancelled, onDone }: { bookingsCancelled: number; onDone: () => void }) {
-  return (
-    <Shell title="حُذف حسابك">
-      <AppText style={[styles.lede, styles.center]}>
-        {bookingsCancelled === 0
-          ? 'حذفنا حسابك وبياناتك.'
-          : bookingsCancelled === 1
-            ? 'حذفنا حسابك وبياناتك، وألغينا موعدك القادم.'
-            : `حذفنا حسابك وبياناتك، وألغينا مواعيدك القادمة (${bookingsCancelled}).`}
-      </AppText>
-      <Button
-        variant="primary"
-        block
-        onPress={() => {
-          onDone();
-          router.navigate('/');
-        }}
-      >
-        تمام
-      </Button>
-    </Shell>
-  );
 }
 
 /** The RLMs keep «&» between the two names. */
 const CREDIT = 'تصميم وبرمجة: براء عفانة ‏&‏ أحمد شنطي';
 
-function Shell({ title, children, refresh, scrollRef }: {
-  title: string;
-  children: ReactNode;
-  refresh?: { refreshing: boolean; onRefresh: () => void };
-  scrollRef?: Ref<ComponentRef<typeof ScrollView>>;
-}) {
-  const insets = useSafeAreaInsets();
+/** The credit, word for word (the website's footer), moved here from الرئيسية in the design pass (D3). */
+function Credit() {
   return (
-    <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <Text variant="caption" tone="muted" align="center">
+      {CREDIT}
+    </Text>
+  );
+}
+
+/** A centred page without a large title: the seal on top (signed out, and after deleting). */
+function Centred({ children }: { children: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  const margin = useScreenMargin();
+  return (
+    <Screen>
       <ScrollView
-        ref={scrollRef}
-        contentContainerStyle={[styles.page, { paddingTop: insets.top + space[6] }]}
+        contentContainerStyle={[styles.centred, { paddingTop: insets.top + layout.sectionGap, paddingHorizontal: margin }]}
         keyboardShouldPersistTaps="handled"
-        refreshControl={
-          refresh ? (
-            <RefreshControl refreshing={refresh.refreshing} onRefresh={refresh.onRefresh} tintColor={colors.accentInk} colors={[colors.accent]} />
-          ) : undefined
-        }
       >
-        <View style={styles.card}>
-          <View style={styles.seal}>
-            <BrandMark kind="logo" tone="mono" color={colors.accentInk} width={128} label="عدلي" />
-          </View>
-          <AppText style={styles.title} accessibilityRole="header">
-            {title}
-          </AppText>
-          {children}
-        </View>
-        {/* The credit, word for word (the website's footer), moved here from الرئيسية in the design pass (D3). */}
-        <AppText style={styles.credit}>{CREDIT}</AppText>
+        {children}
       </ScrollView>
-    </KeyboardAvoidingView>
+    </Screen>
+  );
+}
+
+function Deleted({ bookingsCancelled, onDone }: { bookingsCancelled: number; onDone: () => void }) {
+  return (
+    <Centred>
+      <View style={styles.intro}>
+        <BrandMark kind="seal" tone="mono" color={colors.accentInk} width={layout.button + space[6]} label="عدلي" />
+        <Text variant="largeTitle" align="center" accessibilityRole="header">
+          حُذف حسابك
+        </Text>
+        <Text variant="callout" tone="muted" align="center">
+          {bookingsCancelled === 0
+            ? 'حذفنا حسابك وبياناتك.'
+            : bookingsCancelled === 1
+              ? 'حذفنا حسابك وبياناتك، وألغينا موعدك القادم.'
+              : `حذفنا حسابك وبياناتك، وألغينا مواعيدك القادمة (${bookingsCancelled}).`}
+        </Text>
+      </View>
+      <Button
+        title="تمام"
+        variant="primary"
+        size="large"
+        block
+        onPress={() => {
+          onDone();
+          router.navigate('/');
+        }}
+      />
+    </Centred>
   );
 }
 
 function SignedOut() {
   return (
-    <Shell title="حسابي">
-      <AppText style={styles.lede}>برقم جوالك وكلمة المرور، لترى مواعيدك وطلباتك ويُملأ الحجز والطلب ببياناتك.</AppText>
-      <Button variant="primary" block onPress={() => router.push('/sign-in')}>
-        ادخل
-      </Button>
-      <Button variant="ghost" block onPress={() => router.push({ pathname: '/sign-in', params: { mode: 'up' } })}>
-        أنشئ حساباً
-      </Button>
-      <View style={styles.footer}>
-        <Pressable
-          onPress={() => Linking.openURL(forgotPasswordUrl(null)).catch(() => {})}
-          accessibilityRole="link"
-          style={styles.footerLink}
-        >
-          <AppText style={styles.link}>نسيت كلمة المرور؟</AppText>
-        </Pressable>
+    <Centred>
+      <View style={styles.intro}>
+        <BrandMark kind="seal" tone="mono" color={colors.accentInk} width={layout.button + space[6]} label="عدلي" />
+        <Text variant="largeTitle" align="center" accessibilityRole="header">
+          حسابي
+        </Text>
+        <Text variant="callout" tone="muted" align="center">
+          برقم جوالك وكلمة المرور، لترى مواعيدك وطلباتك ويُملأ الحجز والطلب ببياناتك.
+        </Text>
       </View>
-    </Shell>
+      <View style={styles.actions}>
+        <Button title="ادخل" variant="primary" size="large" block onPress={() => router.push('/sign-in')} />
+        <Button
+          title="أنشئ حساباً"
+          variant="secondary"
+          size="large"
+          block
+          onPress={() => router.push({ pathname: '/sign-in', params: { mode: 'up' } })}
+        />
+        <Button title="نسيت كلمة المرور؟" variant="plain" onPress={() => Linking.openURL(forgotPasswordUrl(null)).catch(() => {})} />
+      </View>
+      <View style={styles.guestWishlist}>
+        <WishlistGrid guest />
+      </View>
+      <Credit />
+    </Centred>
   );
 }
 
+type Open = 'profile' | 'password' | 'delete' | null;
+
 function SignedIn({ userId, email, onDeleted }: { userId: string; email: string | null; onDeleted: (bookingsCancelled: number) => void }) {
-  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  const passwordY = useRef(0);
   const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
   const [bookings, setBookings] = useState<BookingsData | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [open, setOpen] = useState<Open>(null);
 
   // The profile once: the form keeps what is being typed while the bookings reload.
   useEffect(() => {
@@ -155,51 +170,128 @@ function SignedIn({ userId, email, onDeleted }: { userId: string; email: string 
   }
 
   async function signOut() {
+    if (leaving) return;
     setLeaving(true);
     await signOutLocal();
     router.navigate('/');
   }
 
+  const name = profile?.full_name?.trim() || null;
+  const close = () => setOpen(null);
+
   return (
-    <Shell title="حسابي" refresh={{ refreshing, onRefresh }} scrollRef={scroll}>
-      {bookings ? (
+    <>
+      <LargeHeaderScrollView
+        title={name ?? 'حسابي'}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accentInk} colors={[colors.accent]} />}
+      >
+        <ProfileCard profile={profile} email={email} onPress={() => setOpen('profile')} />
+
         <MyBookings data={bookings} onChanged={loadBookings} />
-      ) : (
-        <ActivityIndicator color={colors.accentInk} style={styles.spinner} />
-      )}
 
-      <AppText style={styles.sectionTitle} accessibilityRole="header">
-        بياناتي
-      </AppText>
-      <AppText style={styles.lede}>تُستعمل لملء نموذج الطلب والحجز تلقائياً. لا نشاركها مع أحد.</AppText>
-      {profile === undefined ? (
-        <ActivityIndicator color={colors.accentInk} style={styles.spinner} />
-      ) : (
-        <ProfileForm userId={userId} email={email} profile={profile ?? { full_name: null, area: null, phone: null }} />
-      )}
+        <WishlistGrid />
 
-      <View onLayout={(e) => (passwordY.current = e.nativeEvent.layout.y)}>
-        <AppText style={styles.sectionTitle} accessibilityRole="header">
-          كلمة المرور
-        </AppText>
+        <ListGroup icons>
+          <ListRow
+            title="بياناتي"
+            subtitle="الاسم والمنطقة ورقم الجوال"
+            icon={<UserRound size={18} color={colors.accentInk} strokeWidth={2.25} />}
+            onPress={() => setOpen('profile')}
+          />
+          <ListRow
+            title="كلمة المرور"
+            icon={<KeyRound size={18} color={colors.accentInk} strokeWidth={2.25} />}
+            onPress={() => setOpen('password')}
+          />
+        </ListGroup>
+
+        <ListGroup icons>
+          <ListRow
+            title="تواصل مع الصالون"
+            subtitle="واتساب"
+            icon={<MessageCircle size={18} color={colors.accentInk} strokeWidth={2.25} />}
+            onPress={() => Linking.openURL(whatsappChatUrl()).catch(() => {})}
+          />
+          <ListRow
+            title="خروج"
+            icon={<LogOut size={18} color={colors.accentInk} strokeWidth={2.25} />}
+            chevron={false}
+            onPress={signOut}
+          />
+        </ListGroup>
+
+        <ListGroup footer="يُحذف حسابك وبياناتك نهائياً، ولا يمكن استرجاعه.">
+          <ListRow title="حذف الحساب" destructive chevron={false} haptic="warning" onPress={() => setOpen('delete')} />
+        </ListGroup>
+
+        <Credit />
+      </LargeHeaderScrollView>
+
+      <Sheet visible={open === 'profile'} onClose={close} title="بياناتي">
+        <Text variant="callout" tone="muted">
+          تُستعمل لملء نموذج الطلب والحجز تلقائياً. لا نشاركها مع أحد.
+        </Text>
+        {profile === undefined ? (
+          <Skeleton height={layout.button} />
+        ) : (
+          <ProfileForm
+            userId={userId}
+            email={email}
+            profile={profile ?? { full_name: null, area: null, phone: null }}
+            onSaved={setProfile}
+          />
+        )}
+      </Sheet>
+
+      <Sheet visible={open === 'password'} onClose={close} title="كلمة المرور">
+        <ChangePasswordForm />
+      </Sheet>
+
+      <DeleteAccount open={open === 'delete'} onClose={close} upcoming={upcomingCount(bookings)} onDeleted={onDeleted} />
+    </>
+  );
+}
+
+/** The initial in a green circle, the name and the number; a tap opens «بياناتي». */
+function ProfileCard({ profile, email, onPress }: { profile: Profile | null | undefined; email: string | null; onPress: () => void }) {
+  if (profile === undefined) {
+    return (
+      <View style={[styles.profile, styles.card]}>
+        <Skeleton width={AVATAR} height={AVATAR} round />
+        <View style={styles.grow}>
+          <Skeleton height={text.headline.fontSize} width="50%" />
+          <Skeleton height={text.footnote.fontSize} width="35%" />
+        </View>
       </View>
-      <ChangePasswordForm />
-
-      <DeleteAccount upcoming={upcomingCount(bookings)} onDeleted={onDeleted} />
-
-      <View style={styles.footer}>
-        <Pressable
-          onPress={() => scroll.current?.scrollTo({ y: passwordY.current, animated: true })}
-          accessibilityRole="link"
-          style={styles.footerLink}
-        >
-          <AppText style={styles.link}>غيّر كلمة المرور</AppText>
-        </Pressable>
-        <Pressable onPress={signOut} disabled={leaving} accessibilityRole="button" style={styles.footerLink}>
-          <AppText style={[styles.link, styles.signOut]}>خروج</AppText>
-        </Pressable>
+    );
+  }
+  const name = profile?.full_name?.trim() || null;
+  const phone = profile?.phone ?? null;
+  return (
+    <ListGroup>
+      <View style={styles.profile} accessible accessibilityLabel={[name ?? 'حسابي', phone, email].filter(Boolean).join('، ')}>
+        <View style={styles.avatar}>
+          {name ? (
+            <Text variant="title" tone="onAccent" align="center">
+              {name.charAt(0)}
+            </Text>
+          ) : (
+            <UserRound size={26} color={colors.onAccent} strokeWidth={2.25} />
+          )}
+        </View>
+        <View style={styles.grow}>
+          <Text variant="headline" numberOfLines={1}>
+            {name ?? 'بدون اسم'}
+          </Text>
+          {(phone || email) && (
+            <Text variant="footnote" tone="muted" numberOfLines={1} ltr={!!phone} align="start">
+              {phone ?? email}
+            </Text>
+          )}
+        </View>
+        <Button title="تعديل" variant="plain" size="small" onPress={onPress} accessibilityLabel="عدّل بياناتي" />
       </View>
-    </Shell>
+    </ListGroup>
   );
 }
 
@@ -210,43 +302,22 @@ function upcomingCount(data: BookingsData | null) {
   return data.rows.filter((r) => (r.status === 'pending' || r.status === 'confirmed') && new Date(r.starts_at).getTime() > now).length;
 }
 
+const AVATAR = layout.button + space[2];
+
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.ground },
-  page: { paddingHorizontal: space[4], paddingBottom: space[12] },
-  // The website's AuthShell card (as the sign-in sheet's).
-  card: {
-    gap: space[4],
-    paddingVertical: space[8],
-    paddingHorizontal: space[4],
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: radius.md,
-    backgroundColor: colors.ground,
-  },
-  seal: { alignItems: 'center', marginBottom: space[2] },
-  title: { ...font(700), fontSize: 28, lineHeight: 28 * 1.35, textAlign: 'center' },
-  lede: { fontSize: 15, lineHeight: 15 * 1.7, color: colors.inkMuted },
-  center: { textAlign: 'center' },
-  sectionTitle: {
-    ...font(700),
-    fontSize: 20,
-    lineHeight: 20 * 1.35,
-    marginTop: space[4],
-    paddingTop: space[6],
-    borderTopWidth: 1,
-    borderTopColor: colors.line,
-  },
-  spinner: { paddingVertical: space[6] },
-  footer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
+  centred: { flexGrow: 1, gap: layout.sectionGap, paddingBottom: layout.sectionGap },
+  intro: { alignItems: 'center', gap: space[3] },
+  actions: { gap: space[3], alignItems: 'center' },
+  guestWishlist: { alignSelf: 'stretch' },
+  card: { borderRadius: radius.md, borderWidth: hairline, borderColor: ui.separator, backgroundColor: ui.card },
+  profile: { flexDirection: 'row', alignItems: 'center', gap: space[3], padding: layout.cardPadding },
+  avatar: {
+    width: AVATAR,
+    height: AVATAR,
+    borderRadius: radius.pill,
+    backgroundColor: colors.accent,
     alignItems: 'center',
-    columnGap: space[4],
-    marginTop: space[4],
+    justifyContent: 'center',
   },
-  footerLink: { minHeight: TOUCH, justifyContent: 'center' },
-  link: { fontSize: 14, color: colors.accentInk, textDecorationLine: 'underline' },
-  signOut: { color: colors.inkMuted },
-  credit: { ...type.caption, color: colors.inkMuted, textAlign: 'center', marginTop: space[8] },
+  grow: { flex: 1, minWidth: 0, gap: space[1] },
 });

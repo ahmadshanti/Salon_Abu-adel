@@ -122,7 +122,8 @@ export function Sheet({
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
+  // Right to left inside the modal too (on the web a modal sits outside the app's root).
+  root: { flex: 1, direction: 'rtl' },
   scrim: { backgroundColor: colors.scrim },
   end: { flex: 1, justifyContent: 'flex-end' },
   panel: {

@@ -2,10 +2,10 @@ import { useRef, useState, type ComponentRef } from 'react';
 import { TextInput, View } from 'react-native';
 import { PASSWORD_DONE, changePassword, passwordProblem } from '../../lib/account';
 import { MIN_PASSWORD } from '../../lib/auth-rules';
-import { Alert } from '../Alert';
-import { AppText } from '../AppText';
-import { Button } from '../Button';
 import { TextField } from '../TextField';
+import { Button } from '../ui/Button';
+import { Notice } from '../ui/Notice';
+import { Text } from '../ui/Text';
 import { formStyles } from './ProfileForm';
 
 type Status = { kind: 'idle' } | { kind: 'busy' } | { kind: 'done' } | { kind: 'error'; message: string };
@@ -69,15 +69,20 @@ export function ChangePasswordForm() {
         returnKeyType="done"
         onSubmitEditing={submit}
       />
-      {status.kind === 'error' && <Alert>{status.message}</Alert>}
+      {status.kind === 'error' && <Notice style={formStyles.done}>{status.message}</Notice>}
       {status.kind === 'done' && (
-        <AppText style={formStyles.notice} accessibilityLiveRegion="polite">
+        <Text variant="callout" tone="accent" style={formStyles.done} accessibilityLiveRegion="polite">
           {PASSWORD_DONE}
-        </AppText>
+        </Text>
       )}
-      <Button variant="ghost" block onPress={submit} disabled={status.kind === 'busy'}>
-        {status.kind === 'busy' ? 'جارٍ الحفظ…' : 'غيّر كلمة المرور'}
-      </Button>
+      <Button
+        title={status.kind === 'busy' ? 'جارٍ الحفظ…' : 'غيّر كلمة المرور'}
+        variant="primary"
+        block
+        onPress={submit}
+        disabled={status.kind === 'busy'}
+        haptic="success"
+      />
     </View>
   );
 }

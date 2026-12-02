@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
+import { Linking, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { colors, hairline, layout, radius, space, ui } from '../../lib/theme';
 import { whatsappChatUrl } from '../../lib/whatsapp';
 import { Button } from './Button';
@@ -14,13 +14,15 @@ export function Notice({
   children,
   action,
   contact,
+  style,
 }: {
   children: ReactNode;
   action?: { label: string; onPress: () => void };
   contact?: string;
+  style?: StyleProp<ViewStyle>;
 }) {
   return (
-    <View style={styles.box} accessibilityRole="alert">
+    <View style={[styles.box, style]} accessibilityRole="alert">
       <Text variant="callout">{children}</Text>
       {(action || contact) && (
         <View style={styles.actions}>

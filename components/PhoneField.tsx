@@ -1,16 +1,16 @@
 import { forwardRef, useState, type ComponentRef } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { StyleSheet, TextInput, View } from 'react-native';
 import { PHONE_EXAMPLE, PREFIXES, fullMobile, localMobile, parseMobile, splitPasted, type Prefix } from '../lib/phone';
-import { colors, font, radius, space, TOUCH } from '../lib/theme';
-import { AppText } from './AppText';
+import { colors, font, layout, radius, space, text } from '../lib/theme';
+import { SegmentedControl } from './ui/SegmentedControl';
 
 /*
   The website's PhoneField (src/components/PhoneField.tsx), the same rules: the prefix (+970 / +972) chosen beside
   the field, the local number typed in it (05… / 5…; spaces and Arabic digits are fine). Both start empty and the
   prefix has no default: the same 05… number can be on WhatsApp under either, so only the person knows. Typing or
   pasting a full number that starts with +970, +972, 00970 or 00972 sets the prefix from it; nothing else changes the
-  prefix, and nothing is guessed from the digits. The website's select is two buttons here; left to right, as a
-  phone number reads, inside the right-to-left form.
+  prefix, and nothing is guessed from the digits. The website's select is a segmented control here (D6), attached
+  to the number in one field: «+970 | +972» on the left, the number after it, left to right as a phone number reads.
 */
 
 export type PhoneValue = {
@@ -51,6 +51,7 @@ export const PhoneField = forwardRef<ComponentRef<typeof TextInput>, Props>(func
   const saved = parseMobile(defaultPhone);
   const [prefix, setPrefix] = useState<Choice>(saved?.prefix ?? '');
   const [local, setLocal] = useState(saved?.local ? `0${saved.local}` : (defaultPhone ?? ''));
+  const [focused, setFocused] = useState(false);
 
   function update(nextPrefix: Choice, nextLocal: string) {
     setPrefix(nextPrefix);
@@ -60,34 +61,21 @@ export const PhoneField = forwardRef<ComponentRef<typeof TextInput>, Props>(func
 
   // The prefix is marked only when it is what's missing (a full local number and no prefix).
   const prefixMissing = !!invalid && !prefix && localMobile(local) !== null;
+  // Right to left: the number first (at the right), the prefix after it (at the left).
   return (
-    <View style={styles.row}>
-      <View style={styles.prefixes} accessibilityRole="radiogroup" accessibilityLabel="مقدمة الرقم">
-        {PREFIXES.map((p) => {
-          const on = prefix === p;
-          return (
-            <Pressable
-              key={p}
-              onPress={() => update(p, local)}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: on }}
-              style={[styles.prefix, on && styles.prefixOn, prefixMissing && styles.invalid]}
-            >
-              <AppText style={[styles.prefixText, on && styles.prefixTextOn]}>{`+${p}`}</AppText>
-            </Pressable>
-          );
-        })}
-      </View>
+    <View style={[styles.box, focused && fieldInput.focused, invalid && fieldInput.invalid]}>
       <TextInput
         ref={ref}
-        style={[styles.input, invalid && !prefixMissing && styles.invalid]}
+        style={styles.input}
         value={local}
-        onChangeText={(text) => {
-          const pasted = splitPasted(text);
+        onChangeText={(t) => {
+          const pasted = splitPasted(t);
           if (pasted.prefix) update(pasted.prefix, pasted.local);
-          else update(prefix, text);
+          else update(prefix, t);
         }}
+        onFocus={() => setFocused(true)}
         onBlur={() => {
+          setFocused(false);
           // Tidy a valid number to 05XXXXXXXX (drops spaces, Arabic digits; adds the 0 when typed without it).
           const l = localMobile(local);
           if (l && `0${l}` !== local) update(prefix, `0${l}`);
@@ -100,43 +88,62 @@ export const PhoneField = forwardRef<ComponentRef<typeof TextInput>, Props>(func
         placeholder={PHONE_EXAMPLE}
         placeholderTextColor={colors.inkMuted}
         accessibilityLabel="رقم الجوال"
-        accessibilityHint={invalid ? 'الرقم غير صحيح' : undefined}
+        accessibilityHint={invalid ? (prefixMissing ? 'اختر مقدمة الرقم' : 'الرقم غير صحيح') : undefined}
       />
+      <View style={styles.prefix}>
+        <SegmentedControl
+          ltr
+          options={PREFIXES.map((p) => ({ value: p, label: `+${p}` }))}
+          value={prefix || null}
+          onChange={(p) => update(p, local)}
+          accessibilityLabel="مقدمة الرقم"
+        />
+      </View>
     </View>
   );
 });
 
-/** The website's .ad-field input, shared by every text field in the app. */
+/** The app's text field (D6): white, rounded, a hairline that turns green while typing, oud when wrong. */
 export const fieldInput = StyleSheet.create({
   input: {
-    minHeight: TOUCH,
-    paddingHorizontal: space[3],
+    minHeight: layout.button,
+    paddingHorizontal: space[4],
     borderWidth: 1,
-    borderColor: colors.lineStrong,
-    borderRadius: radius.hair,
-    backgroundColor: colors.surfaceSunk,
+    borderColor: colors.line,
+    borderRadius: radius.md,
+    backgroundColor: colors.ground,
     color: colors.ink,
     ...font(400),
-    fontSize: 15,
+    fontSize: text.body.fontSize,
+    // The browser's own focus ring (web only): the green border already shows the field being typed in.
+    outlineWidth: 0,
   },
+  focused: { borderColor: colors.accent },
   invalid: { borderColor: colors.oud },
 });
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', gap: space[2], direction: 'ltr' },
-  prefixes: { flexDirection: 'row', gap: space[1] },
-  prefix: {
-    minHeight: TOUCH,
-    justifyContent: 'center',
-    paddingHorizontal: space[2],
+  box: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: layout.button,
     borderWidth: 1,
-    borderColor: colors.lineStrong,
-    borderRadius: radius.hair,
-    backgroundColor: colors.surfaceSunk,
+    borderColor: colors.line,
+    borderRadius: radius.md,
+    backgroundColor: colors.ground,
   },
-  prefixOn: { backgroundColor: colors.accent, borderColor: colors.accent },
-  prefixText: { fontSize: 15, lineHeight: 20, textAlign: 'center', writingDirection: 'ltr', fontVariant: ['tabular-nums'] },
-  prefixTextOn: { color: colors.onAccent },
-  input: { ...fieldInput.input, flex: 1, minWidth: 0, textAlign: 'left', writingDirection: 'ltr' },
-  invalid: fieldInput.invalid,
+  input: {
+    flex: 1,
+    minWidth: 0,
+    alignSelf: 'stretch',
+    paddingHorizontal: space[4],
+    color: colors.ink,
+    ...font(400),
+    fontSize: text.body.fontSize,
+    textAlign: 'left',
+    writingDirection: 'ltr',
+    outlineWidth: 0,
+  },
+  // Two equal segments, inside the field's edge.
+  prefix: { width: layout.button * 3, marginHorizontal: space[1] },
 });

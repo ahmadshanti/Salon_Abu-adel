@@ -45,7 +45,7 @@ instead of asking; write each such choice under «Decisions to confirm».
 | D4 products, product page, cart | done, approved | 818872a |
 | 1. Wishlist without an account | done | see git log «Wishlist without an account» |
 | 2. D5 booking flow | done | see git log «D5: booking as a guided flow» |
-| 3. D6 account and sign-in | not started | |
+| 3. D6 account and sign-in | done | see git log «D6: account and sign-in» |
 | 4. Reminders | not started | |
 | 5. D7 polish | not started | |
 
@@ -79,6 +79,31 @@ Test on the iPhone: tap a service card on الرئيسية (lands on الحلا�
 kept); the time step grouped and the WhatsApp row; the review signed out → «سجّل الدخول للحجز» → sign in → back on the
 review with everything kept; then (needs the mobile API) «أكّد الحجز» → the check animation → «تم» returns to الرئيسية.
 
+### 3. D6 account and sign-in
+
+حسابي signed in (`app/(tabs)/account.tsx`): the name as the large title; a profile card (initial in a green circle,
+name, number, «تعديل»); «مواعيدي» (`components/account/MyBookings.tsx`: the coming booking as a card with «ألغِ الموعد أو
+غيّر وقته», the history as list rows, the first 3 then «السجل كله»); «المفضلة» (`components/account/WishlistGrid.tsx`:
+the first 4 saved products as the shelf's cards, then «كل المفضلة (n)» → new screen `app/wishlist.tsx`); grouped rows
+«بياناتي» and «كلمة المرور» (each opens a bottom sheet with the unchanged form), «تواصل مع الصالون» (WhatsApp), «خروج»;
+«حذف الحساب» alone in red text (opens the delete sheet, now the app's bottom sheet); the credit in caption size.
+Signed out: the seal, the line, «ادخل» (green), «أنشئ حساباً» (secondary), «نسيت كلمة المرور؟» (plain), and the
+phone's «المفضلة» when it has something. Sign-in / sign-up (`app/sign-in.tsx`): full-height sheet, × at the top, a large
+title, no card; the main button pinned at the bottom (rides on the keyboard); plain buttons. Fields
+(`components/TextField.tsx`, `components/PhoneField.tsx`): white, rounded, green border while typing, oud when wrong;
+the prefix is a SegmentedControl inside the number field — this restyles the cart's, the booking review's and
+بياناتي's fields too. Cancel / reschedule keeps its page sheet, rebuilt with the kit (days and times as on احجز, cancel
+as red text, the move's confirm red). No logic changed (ProfileForm only reports what it saved, for the card).
+Web fix: sheets now set `direction: 'rtl'` (on the web a modal sits outside the app's RTL root; on iOS forcesRTL
+already did this, so nothing changes there).
+Checked: type check, iOS bundle, web screenshots (`design-review/D6/`; signed-in حسابي from a temporary preview with
+sample data, removed before the commit), no page errors.
+Test on the iPhone: حسابي signed out (seal, buttons, a hearted product shows under «المفضلة»); «ادخل» → the sheet, the
+button stays on the keyboard while typing, «أنشئ حساباً» switches; sign-up's prefix control and the number in one
+field; the cart's fields. Needs the mobile API: sign in → the name as title, the card, مواعيدي, المفضلة (4 + «كل
+المفضلة»), «بياناتي» sheet saves and the card updates, «كلمة المرور» sheet, «ألغِ الموعد أو غيّر وقته» sheet, «خروج»,
+«حذف الحساب» sheet.
+
 ## Decisions to confirm
 
 - Wishlist notices are toasts (the website's bottom status line has a «سجّل دخول» link inside; a toast can't hold a
@@ -90,6 +115,19 @@ review with everything kept; then (needs the mobile API) «أكّد الحجز»
 - D5: a booking refused because the time was just taken returns to the time step and shows the message there.
 - D5: a home service card always starts a new flow with that service (any half-done flow is replaced).
 - D5: the old header (shears picture and intro) is gone; the intro line sits on the service step.
+- D6: sign-in keeps one number field without the prefix control: the website's (and the mobile API's) sign-in finds
+  the account by either prefix, so asking for one would add a step the logic doesn't need. Sign-up, the cart, the
+  booking review and بياناتي have the prefix control.
+- D6: «بياناتي» and «كلمة المرور» open as bottom sheets over حسابي (not pushed screens).
+- D6: «مواعيدي» shows the last 3 past bookings, then «السجل كله (n)» opens the rest in place.
+- D6: «المفضلة» shows 4 cards, then «كل المفضلة (n)» opens a new full screen (`app/wishlist.tsx`); empty: one line
+  and «تصفّح المنتجات».
+- D6: signed out, حسابي also shows the phone's «المفضلة» when it has something (otherwise a guest's hearts have no
+  place to be seen in the app; the website has /wishlist for guests).
+- D6: the cancel trigger on the booking card reads «ألغِ الموعد أو غيّر وقته» (plain green), since the sheet offers
+  moving first; the cancels inside it are red text.
+- D6: the delete confirm is red text («احذف حسابي نهائياً») over a secondary «لا، أبقِ حسابي» (never a red fill).
+- D6: «التذكير بالمواعيد» comes with step 4.
 
 ## iPhone test checklist
 

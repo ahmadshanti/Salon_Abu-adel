@@ -1,20 +1,22 @@
 import * as WebBrowser from 'expo-web-browser';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useRef, useState, type ComponentRef } from 'react';
-import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { X } from 'lucide-react-native';
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { Keyboard, KeyboardAvoidingView, Linking, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Alert } from '../components/Alert';
-import { AppText } from '../components/AppText';
-import { Button } from '../components/Button';
 import { PhoneField, type PhoneValue } from '../components/PhoneField';
 import { TextField } from '../components/TextField';
-import { BrandMark } from '../components/brand/BrandMark';
+import { Button } from '../components/ui/Button';
+import { Notice } from '../components/ui/Notice';
+import { PressableScale } from '../components/ui/PressableScale';
+import { useScreenMargin } from '../components/ui/Screen';
+import { Text } from '../components/ui/Text';
 import { SIGN_IN_MESSAGES, SIGN_UP_MESSAGES, signIn, signUp } from '../lib/api';
 import { EMAIL_INCOMPLETE, MIN_PASSWORD, isCompleteEmail } from '../lib/auth-rules';
 import { SITE_URL } from '../lib/config';
 import { NAME_PART_MAX, joinName, nameMessage, nameProblem, type NamePart } from '../lib/person-name';
 import { PHONE_EXAMPLE, PHONE_MESSAGES, localForm, nationalMobile, phoneProblem } from '../lib/phone';
-import { colors, font, radius, space, TOUCH } from '../lib/theme';
+import { colors, hairline, layout, radius, space, TOUCH, ui } from '../lib/theme';
 import { forgotPasswordUrl } from '../lib/whatsapp';
 
 /*
@@ -24,6 +26,10 @@ import { forgotPasswordUrl } from '../lib/whatsapp';
   Sign-in: the number without a prefix (either prefix finds the account) and the password; no account with the
   number → sign-up with it filled in, under the owner's words. «نسيت كلمة المرور؟» opens WhatsApp to the salon.
   The website's «ادخل بالإيميل» is not in the app: the mobile API signs in by number only.
+  D6: a full-height sheet (the stack's modal) with a large title and no card; the main button is pinned at the
+  bottom and rides above the keyboard; «نسيت كلمة المرور؟» and the switch between the two are plain buttons. Sign-in
+  keeps its single number field without a prefix (either prefix finds the account); sign-up's number has the prefix
+  as a segmented control (PhoneField).
 */
 
 type Handed = { national: string; reason: 'no_account' | 'taken' } | null;
@@ -37,74 +43,123 @@ export default function SignInScreen() {
 
   const done = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
+  const close = (
+    <PressableScale onPress={done} accessibilityRole="button" accessibilityLabel="إغلاق" style={styles.close}>
+      <View style={styles.closeDisc}>
+        <X size={16} color={colors.inkMuted} strokeWidth={2.5} />
+      </View>
+    </PressableScale>
+  );
+  const head = (
+    <View style={styles.head}>
+      <Text variant="largeTitle" accessibilityRole="header">
+        {mode === 'in' ? 'دخول' : 'حساب جديد'}
+      </Text>
+      <Text variant="callout" tone="muted">
+        {mode === 'in'
+          ? 'برقم جوالك وكلمة المرور، لترى مواعيدك وطلباتك ويُملأ الحجز والطلب ببياناتك.'
+          : 'الحساب اختياري: تقدر تطلب كضيف دائماً. مع الحساب تحفظ بياناتك وترى طلباتك.'}
+      </Text>
+    </View>
+  );
+  const foot = (
+    <View style={styles.switch}>
+      <Text variant="callout" tone="muted">
+        {mode === 'in' ? 'ليس لديك حساب؟' : 'لديك حساب؟'}
+      </Text>
+      <Button
+        title={mode === 'in' ? 'أنشئ حساباً' : 'ادخل'}
+        variant="plain"
+        onPress={() => {
+          setHanded(null);
+          setMode(mode === 'in' ? 'up' : 'in');
+        }}
+      />
+    </View>
+  );
+
   return (
     <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={[styles.page, { paddingBottom: insets.bottom + space[12] }]} keyboardShouldPersistTaps="handled">
-        <View style={styles.bar}>
-          <Pressable
-            onPress={done}
-            accessibilityRole="button"
-            accessibilityLabel="إغلاق"
-            style={({ pressed }) => [styles.close, pressed && styles.closePressed]}
-          >
-            <AppText style={styles.closeText}>×</AppText>
-          </Pressable>
-        </View>
-        <View style={styles.card}>
-          <View style={styles.seal}>
-            <BrandMark kind="logo" tone="mono" color={colors.accentInk} width={128} label="عدلي" />
-          </View>
-          <AppText style={styles.title} accessibilityRole="header">
-            {mode === 'in' ? 'دخول' : 'حساب جديد'}
-          </AppText>
-          <AppText style={styles.lede}>
-            {mode === 'in'
-              ? 'برقم جوالك وكلمة المرور، لترى مواعيدك وطلباتك ويُملأ الحجز والطلب ببياناتك.'
-              : 'الحساب اختياري: تقدر تطلب كضيف دائماً. مع الحساب تحفظ بياناتك وترى طلباتك.'}
-          </AppText>
-          {mode === 'in' ? (
-            <SignInForm
-              key={`in-${handed?.national ?? ''}`}
-              handed={handed}
-              onDone={done}
-              onNoAccount={(national) => {
-                setHanded({ national, reason: 'no_account' });
-                setMode('up');
-              }}
-            />
-          ) : (
-            <SignUpForm
-              key={`up-${handed?.national ?? ''}`}
-              handed={handed}
-              onDone={done}
-              onTaken={(national) => {
-                setHanded({ national, reason: 'taken' });
-                setMode('in');
-              }}
-            />
-          )}
-          <View style={styles.footer}>
-            <AppText style={styles.footerText}>{mode === 'in' ? 'ليس لديك حساب؟' : 'لديك حساب؟'}</AppText>
-            <Pressable
-              onPress={() => {
-                setHanded(null);
-                setMode(mode === 'in' ? 'up' : 'in');
-              }}
-              accessibilityRole="link"
-              style={styles.footerLink}
-            >
-              <AppText style={styles.link}>{mode === 'in' ? 'أنشئ حساباً' : 'ادخل'}</AppText>
-            </Pressable>
-          </View>
-        </View>
-      </ScrollView>
+      <View style={[styles.bar, { paddingTop: Platform.OS === 'ios' ? space[2] : insets.top }]}>{close}</View>
+      {mode === 'in' ? (
+        <SignInForm
+          key={`in-${handed?.national ?? ''}`}
+          handed={handed}
+          head={head}
+          foot={foot}
+          onDone={done}
+          onNoAccount={(national) => {
+            setHanded({ national, reason: 'no_account' });
+            setMode('up');
+          }}
+        />
+      ) : (
+        <SignUpForm
+          key={`up-${handed?.national ?? ''}`}
+          handed={handed}
+          head={head}
+          foot={foot}
+          onDone={done}
+          onTaken={(national) => {
+            setHanded({ national, reason: 'taken' });
+            setMode('in');
+          }}
+        />
+      )}
     </KeyboardAvoidingView>
+  );
+}
+
+/** Whether the keyboard is up (the pinned bar then sits on it, without the home indicator's room). */
+function useKeyboardShown() {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const ios = Platform.OS === 'ios';
+    const show = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', () => setShown(true));
+    const hide = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setShown(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  return shown;
+}
+
+/** The form's page: the scroll (title, fields, plain buttons), then the main button pinned under it. */
+function Page({ children, button }: { children: ReactNode; button: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  const margin = useScreenMargin();
+  const keyboard = useKeyboardShown();
+  return (
+    <>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={[styles.page, { paddingHorizontal: margin }]}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+      >
+        {children}
+      </ScrollView>
+      <View style={[styles.bottom, { paddingHorizontal: margin, paddingBottom: (keyboard ? 0 : insets.bottom) + space[3] }]}>{button}</View>
+    </>
   );
 }
 
 type Status = { kind: 'idle' } | { kind: 'busy' } | { kind: 'error'; message: string; contact?: boolean };
 
-function SignInForm({ handed, onDone, onNoAccount }: { handed: Handed; onDone: () => void; onNoAccount: (national: string) => void }) {
+function SignInForm({
+  handed,
+  head,
+  foot,
+  onDone,
+  onNoAccount,
+}: {
+  handed: Handed;
+  head: ReactNode;
+  foot: ReactNode;
+  onDone: () => void;
+  onNoAccount: (national: string) => void;
+}) {
   const passwordRef = useRef<ComponentRef<typeof TextInput>>(null);
   // Sent here from sign-up («لهذا الرقم حساب عندنا»): the number is filled in until they type their own.
   const [typed, setPhone] = useState<string | null>(null);
@@ -128,8 +183,11 @@ function SignInForm({ handed, onDone, onNoAccount }: { handed: Handed; onDone: (
 
   const busy = status.kind === 'busy';
   return (
-    <View>
-      {notice && <AppText style={styles.notice}>{notice}</AppText>}
+    <Page
+      button={<Button title={busy ? 'جارٍ الدخول…' : 'دخول'} variant="primary" size="large" block disabled={busy} loading={busy} onPress={submit} />}
+    >
+      {head}
+      {notice && <Hand>{notice}</Hand>}
       <TextField
         label="رقم الجوال"
         ltr
@@ -160,19 +218,23 @@ function SignInForm({ handed, onDone, onNoAccount }: { handed: Handed; onDone: (
         returnKeyType="go"
         onSubmitEditing={submit}
       />
-      {status.kind === 'error' && <Alert>{status.message}</Alert>}
-      <View style={styles.row}>
-        <Pressable
-          onPress={() => Linking.openURL(forgotPasswordUrl(nationalMobile(phone))).catch(() => {})}
-          accessibilityRole="link"
-          style={styles.linkBox}
-        >
-          <AppText style={styles.link}>نسيت كلمة المرور؟</AppText>
-        </Pressable>
-      </View>
-      <Button variant="primary" block disabled={busy} onPress={submit}>
-        {busy ? 'جارٍ الدخول…' : 'دخول'}
-      </Button>
+      {status.kind === 'error' && <Notice style={styles.notice}>{status.message}</Notice>}
+      <Button
+        title="نسيت كلمة المرور؟"
+        variant="plain"
+        onPress={() => Linking.openURL(forgotPasswordUrl(nationalMobile(phone))).catch(() => {})}
+        style={styles.forgot}
+      />
+      {foot}
+    </Page>
+  );
+}
+
+/** A line handed over from the other form (the number carried across), on the green wash. */
+function Hand({ children }: { children: string }) {
+  return (
+    <View style={styles.hand} accessibilityLiveRegion="polite">
+      <Text variant="callout">{children}</Text>
     </View>
   );
 }
@@ -185,7 +247,19 @@ function nameError(part: NamePart, value: string) {
   return problem ? nameMessage(part, problem) : undefined;
 }
 
-function SignUpForm({ handed, onDone, onTaken }: { handed: Handed; onDone: () => void; onTaken: (national: string) => void }) {
+function SignUpForm({
+  handed,
+  head,
+  foot,
+  onDone,
+  onTaken,
+}: {
+  handed: Handed;
+  head: ReactNode;
+  foot: ReactNode;
+  onDone: () => void;
+  onTaken: (national: string) => void;
+}) {
   const lastRef = useRef<ComponentRef<typeof TextInput>>(null);
   const firstRef = useRef<ComponentRef<typeof TextInput>>(null);
   const phoneRef = useRef<ComponentRef<typeof TextInput>>(null);
@@ -232,10 +306,26 @@ function SignUpForm({ handed, onDone, onTaken }: { handed: Handed; onDone: () =>
 
   const busy = status.kind === 'busy';
   return (
-    <View>
-      {handed?.reason === 'no_account' && (
-        <AppText style={styles.notice}>{'شكلك نسيت تسجل\nسجل اول مرة من هان'}</AppText>
-      )}
+    <Page
+      button={
+        status.kind === 'phone_taken' ? (
+          <Button title="ادخل من هون" variant="primary" size="large" block onPress={() => onTaken(status.national)} />
+        ) : (
+          <Button
+            title={busy ? 'جارٍ إنشاء الحساب…' : 'أنشئ الحساب'}
+            variant="primary"
+            size="large"
+            block
+            disabled={busy}
+            loading={busy}
+            haptic="success"
+            onPress={submit}
+          />
+        )
+      }
+    >
+      {head}
+      {handed?.reason === 'no_account' && <Hand>{'شكلك نسيت تسجل\nسجل اول مرة من هان'}</Hand>}
       <TextField
         ref={firstRef}
         label="الاسم الأول"
@@ -300,81 +390,43 @@ function SignUpForm({ handed, onDone, onTaken }: { handed: Handed; onDone: () =>
         autoCapitalize="none"
         autoCorrect={false}
       />
-      {status.kind === 'error' && <Alert contact={status.contact ? 'تواصل معنا على واتساب' : undefined}>{status.message}</Alert>}
-      {status.kind === 'phone_taken' ? (
-        <View style={styles.exists}>
-          <AppText style={styles.lede} accessibilityRole="alert">
-            لهذا الرقم حساب عندنا.
-          </AppText>
-          <Button variant="primary" block onPress={() => onTaken(status.national)}>
-            ادخل من هون
-          </Button>
-        </View>
-      ) : (
-        <Button variant="primary" block disabled={busy} onPress={submit} style={styles.submit}>
-          {busy ? 'جارٍ إنشاء الحساب…' : 'أنشئ الحساب'}
-        </Button>
+      {status.kind === 'error' && (
+        <Notice style={styles.notice} contact={status.contact ? 'تواصل معنا على واتساب' : undefined}>
+          {status.message}
+        </Notice>
       )}
-      <AppText style={styles.consent}>
+      {status.kind === 'phone_taken' && (
+        <Notice style={styles.notice}>لهذا الرقم حساب عندنا.</Notice>
+      )}
+      <Text variant="footnote" tone="muted">
         بإنشاء حساب توافق على{' '}
-        <AppText
-          style={styles.inlineLink}
+        <Text
+          variant="footnote"
+          tone="accent"
+          weight={500}
           onPress={() => WebBrowser.openBrowserAsync(`${SITE_URL}/privacy`).catch(() => {})}
           accessibilityRole="link"
         >
           سياسة الخصوصية
-        </AppText>
+        </Text>
         .
-      </AppText>
-    </View>
+      </Text>
+      {foot}
+    </Page>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.ground },
-  page: { paddingHorizontal: space[4], paddingTop: space[2] },
-  bar: { flexDirection: 'row', justifyContent: 'flex-end' },
-  close: { width: TOUCH, height: TOUCH, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
-  closePressed: { backgroundColor: colors.surfaceSunk },
-  closeText: { fontSize: 28, lineHeight: 32, color: colors.inkMuted, textAlign: 'center' },
-  // The website's AuthShell card: a hairline, a gap, an inner hairline (the seal's rings).
-  card: {
-    gap: space[4],
-    paddingVertical: space[8],
-    paddingHorizontal: space[4],
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: radius.md,
-    backgroundColor: colors.ground,
-  },
-  seal: { alignItems: 'center', marginBottom: space[2] },
-  title: { ...font(700), fontSize: 28, lineHeight: 28 * 1.35, textAlign: 'center' },
-  lede: { fontSize: 15, lineHeight: 15 * 1.7, color: colors.inkMuted, textAlign: 'center' },
-  notice: {
-    marginBottom: space[3],
-    padding: space[4],
-    borderWidth: 1,
-    borderColor: colors.lineStrong,
-    borderRadius: radius.hair,
-    backgroundColor: colors.surfaceSunk,
-    fontSize: 15,
-    lineHeight: 15 * 1.7,
-  },
-  row: { flexDirection: 'row', justifyContent: 'flex-end', marginBottom: space[3] },
-  linkBox: { minHeight: TOUCH, justifyContent: 'center' },
-  link: { fontSize: 14, color: colors.accentInk, textDecorationLine: 'underline' },
-  inlineLink: { color: colors.accentInk, textDecorationLine: 'underline', fontSize: 13 },
-  exists: { gap: space[3], marginTop: space[3] },
-  submit: { marginTop: space[3] },
-  consent: { marginTop: space[3], fontSize: 13, lineHeight: 19, color: colors.inkMuted, textAlign: 'center' },
-  footer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    alignItems: 'center',
-    columnGap: space[4],
-    marginTop: space[4],
-  },
-  footerText: { fontSize: 14, color: colors.inkMuted },
-  footerLink: { minHeight: TOUCH, justifyContent: 'center' },
+  root: { flex: 1, backgroundColor: ui.background },
+  bar: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: space[3] },
+  close: { width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' },
+  closeDisc: { width: 30, height: 30, borderRadius: radius.pill, backgroundColor: ui.fill, alignItems: 'center', justifyContent: 'center' },
+  scroll: { flex: 1 },
+  page: { paddingBottom: layout.sectionGap },
+  head: { gap: space[2], marginBottom: space[6] },
+  hand: { marginBottom: space[4], padding: layout.cardPadding, borderRadius: radius.md, backgroundColor: colors.accentWash },
+  notice: { marginBottom: space[4] },
+  forgot: { alignSelf: 'flex-start', marginStart: -space[2] },
+  switch: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', marginTop: space[6] },
+  bottom: { paddingTop: space[3], borderTopWidth: hairline, borderTopColor: ui.separator, backgroundColor: ui.card },
 });
