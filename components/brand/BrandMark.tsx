@@ -8,7 +8,8 @@ import { BRAND_SVGS } from './svgs';
   file in one colour (`color`: accentInk on the page, white on the green band). The bottle (the cart) has a mono
   file only, so it is always drawn mono.
   Give width or height; the other follows the file's viewBox. Minimums: seal 24px, full logo 120px wide.
-  Never stretch, recolour inside the seal, outline, shadow or animate the mark.
+  Never stretch, recolour inside the seal, outline, shadow or animate the mark. The one exception is the website's own:
+  the logo drawing itself from its file's paths (DrawnLogo.tsx, the launch), which ends as the logo exactly.
 */
 
 type Props = {
