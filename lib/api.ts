@@ -3,6 +3,7 @@ import { SITE_URL } from './config';
 import { PHONE_MESSAGES } from './phone';
 import type { PlacedOrder } from './whatsapp';
 import { supabase } from './supabase';
+import { signOutLocal } from './session';
 
 /*
   The website's five mobile endpoints, in one place, as ../Adli/docs/MOBILE-API.md sets them:
@@ -275,8 +276,8 @@ export async function deleteAccount(): Promise<{ ok: true; bookingsCancelled: nu
   if (answer.status === 0) return { ok: false, error: 'network' };
   const body = answer.body as { deleted?: unknown; bookings_cancelled?: unknown } | null;
   if (answer.status === 200 && body?.deleted === true) {
-    // The account is gone, so its refresh token is too: forget the session on this phone only.
-    await supabase.auth.signOut({ scope: 'local' });
+    // The account is gone, so its refresh token is too: forget the session on this phone, even offline.
+    await signOutLocal();
     return { ok: true, bookingsCancelled: typeof body.bookings_cancelled === 'number' ? body.bookings_cancelled : 0 };
   }
   if (answer.status === 401) return { ok: false, error: 'sign_in' };

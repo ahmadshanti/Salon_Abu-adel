@@ -5,28 +5,56 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText } from '../../components/AppText';
 import { Button } from '../../components/Button';
 import { ChangePasswordForm } from '../../components/account/ChangePasswordForm';
+import { DeleteAccount } from '../../components/account/DeleteAccount';
 import { MyBookings, type BookingsData } from '../../components/account/MyBookings';
 import { ProfileForm } from '../../components/account/ProfileForm';
 import { BrandMark } from '../../components/brand/BrandMark';
-import { shownEmail, signOutHere } from '../../lib/account';
+import { shownEmail } from '../../lib/account';
 import { getBarbers, getMyBookings, getMyFlag, getMyProfile } from '../../lib/data';
 import type { Profile } from '../../lib/queries';
-import { useSession } from '../../lib/session';
+import { signOutLocal, useSession } from '../../lib/session';
 import { colors, font, radius, space, TOUCH } from '../../lib/theme';
 import { forgotPasswordUrl } from '../../lib/whatsapp';
 
 /*
   حسابي, the website's /account in its AuthShell card: «مواعيدي» (cancel and move), «بياناتي», «كلمة المرور», and
-  «خروج» at the foot. Signed out, the same card offers «ادخل» and «أنشئ حساباً» (the sign-in sheet). The bookings load
+  «حذف الحساب» (step 8: the App Store's in-app deletion), «خروج» at the foot. Signed out, the same card offers «ادخل» and «أنشئ حساباً» (the sign-in sheet). The bookings load
   again each time the tab is shown and on pull, so one cancelled on the site is gone when the customer comes back.
   The website's «طلباتي» and «المفضلة» have no app screen yet.
 */
 
 export default function AccountScreen() {
   const { session, loading } = useSession();
+  // Just deleted: says so once, then home (the session is already gone).
+  const [deleted, setDeleted] = useState<number | null>(null);
+  if (deleted !== null) return <Deleted bookingsCancelled={deleted} onDone={() => setDeleted(null)} />;
   if (loading) return <View style={styles.root} />;
   if (!session) return <SignedOut />;
-  return <SignedIn key={session.user.id} userId={session.user.id} email={shownEmail(session.user.email)} />;
+  return <SignedIn key={session.user.id} userId={session.user.id} email={shownEmail(session.user.email)} onDeleted={setDeleted} />;
+}
+
+function Deleted({ bookingsCancelled, onDone }: { bookingsCancelled: number; onDone: () => void }) {
+  return (
+    <Shell title="حُذف حسابك">
+      <AppText style={[styles.lede, styles.center]}>
+        {bookingsCancelled === 0
+          ? 'حذفنا حسابك وبياناتك.'
+          : bookingsCancelled === 1
+            ? 'حذفنا حسابك وبياناتك، وألغينا موعدك القادم.'
+            : `حذفنا حسابك وبياناتك، وألغينا مواعيدك القادمة (${bookingsCancelled}).`}
+      </AppText>
+      <Button
+        variant="primary"
+        block
+        onPress={() => {
+          onDone();
+          router.navigate('/');
+        }}
+      >
+        تمام
+      </Button>
+    </Shell>
+  );
 }
 
 function Shell({ title, children, refresh, scrollRef }: {
@@ -85,7 +113,7 @@ function SignedOut() {
   );
 }
 
-function SignedIn({ userId, email }: { userId: string; email: string | null }) {
+function SignedIn({ userId, email, onDeleted }: { userId: string; email: string | null; onDeleted: (bookingsCancelled: number) => void }) {
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const passwordY = useRef(0);
   const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
@@ -123,7 +151,7 @@ function SignedIn({ userId, email }: { userId: string; email: string | null }) {
 
   async function signOut() {
     setLeaving(true);
-    await signOutHere();
+    await signOutLocal();
     router.navigate('/');
   }
 
@@ -152,6 +180,8 @@ function SignedIn({ userId, email }: { userId: string; email: string | null }) {
       </View>
       <ChangePasswordForm />
 
+      <DeleteAccount upcoming={upcomingCount(bookings)} onDeleted={onDeleted} />
+
       <View style={styles.footer}>
         <Pressable
           onPress={() => scroll.current?.scrollTo({ y: passwordY.current, animated: true })}
@@ -166,6 +196,13 @@ function SignedIn({ userId, email }: { userId: string; email: string | null }) {
       </View>
     </Shell>
   );
+}
+
+/** Coming bookings (pending or confirmed, not started): the delete sheet says they are cancelled with the account. */
+function upcomingCount(data: BookingsData | null) {
+  if (data?.kind !== 'ready') return 0;
+  const now = Date.now();
+  return data.rows.filter((r) => (r.status === 'pending' || r.status === 'confirmed') && new Date(r.starts_at).getTime() > now).length;
 }
 
 const styles = StyleSheet.create({
@@ -184,6 +221,7 @@ const styles = StyleSheet.create({
   seal: { alignItems: 'center', marginBottom: space[2] },
   title: { ...font(700), fontSize: 28, lineHeight: 28 * 1.35, textAlign: 'center' },
   lede: { fontSize: 15, lineHeight: 15 * 1.7, color: colors.inkMuted },
+  center: { textAlign: 'center' },
   sectionTitle: {
     ...font(700),
     fontSize: 20,

@@ -14,6 +14,6 @@ export const SITE_URL = (process.env.EXPO_PUBLIC_API_URL ?? 'https://adlisalon.c
 
 /**
  * The salon's WhatsApp number, digits only, international, no + (the website's NEXT_PUBLIC_WHATSAPP_NUMBER).
- * Fallback: the temporary number in the website's docs/ROADMAP.md («رقم واتساب الصالون النهائي (المؤقت: …)»).
+ * Fallback: the salon's real number (given by the owner, 2026-12-02).
  */
-export const WHATSAPP_NUMBER = (process.env.EXPO_PUBLIC_WHATSAPP_NUMBER ?? '970594369494').replace(/\D/g, '');
+export const WHATSAPP_NUMBER = (process.env.EXPO_PUBLIC_WHATSAPP_NUMBER ?? '972598606484').replace(/\D/g, '');

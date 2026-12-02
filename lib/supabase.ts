@@ -9,9 +9,13 @@ import { SUPABASE_KEY, SUPABASE_URL } from './config';
   /api/mobile/auth/* answers with tokens, lib/api.ts hands them to auth.setSession(), and from then on this client
   holds the session in AsyncStorage and renews it.
 */
+/** Where the session is kept: supabase-js's own default for this project, written out so signOutLocal can clear it. */
+export const SESSION_STORAGE_KEY = `sb-${new URL(SUPABASE_URL).hostname.split('.')[0]}-auth-token`;
+
 export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: {
     storage: AsyncStorage,
+    storageKey: SESSION_STORAGE_KEY,
     autoRefreshToken: true,
     persistSession: true,
     detectSessionInUrl: false,

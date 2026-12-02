@@ -68,7 +68,3 @@ export async function changePassword(current: string, password: string): Promise
   return error ? passwordMessage(error) : null;
 }
 
-/** «خروج»: ends this device's session only. */
-export async function signOutHere() {
-  await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
-}
