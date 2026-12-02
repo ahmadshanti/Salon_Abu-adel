@@ -57,6 +57,21 @@ ordering, the wishlist sync, a reminder from a real booking, deletion), and a no
 5. **D7, polish** («D7: polish»): the checklist pass below, the website's old tokens and seven unused components
    removed, the list of what still looks like a website.
 
+## Fixes after the iPhone test (2026-12-03)
+
+1. **Prices clipped at the top** (cards in المنتجات and the home rails). Readex Pro's own line is 1.25× its size, and
+   D7 had set the card price to 22 pt on a 26-pt line, so iOS cut the digits' tops. Fixed in the scale: a new `price`
+   step (22 pt bold on 34 pt, about 1.55×), a development check that every step is at least 1.3× (1.45× from 20 pt),
+   no screen-level line-height overrides. The card's fixed text height is now worked out from its lines
+   (CARD_BODY = 142, was 140) instead of squeezing the price. Every large number checked: the card and rail prices,
+   the product page price and the cart total (`price`), the booking BottomBar summary (`headline` 17/26), the review
+   and success rows (`callout` 15/24), and the success title (`title` 22/32).
+2. **A fragment of the large title under «عدلي»** after scrolling الرئيسية. The large title now fades to 0 by the
+   time the compact header's hairline starts to show (they used to overlap over the last 16 pt), and it is clipped to
+   its own box, so none of its glyphs can paint under the bar. This applies to every large-title screen.
+Retest: المنتجات and the home rails (the tops of 150 / 130 / 100), the product page, the cart total, a booking's
+summary and review; on الرئيسية scroll slowly past the title and stop at different points.
+
 ## Status
 
 | Step | State | Commit |

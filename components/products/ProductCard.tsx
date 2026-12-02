@@ -5,7 +5,7 @@ import { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { joinAnd, productImageSrc, ribbonOf } from '../../lib/format';
 import type { ProductCard as Card } from '../../lib/queries';
-import { colors, layout, radius, space, stageMultiply, TOUCH } from '../../lib/theme';
+import { colors, layout, radius, space, stageMultiply, text, TOUCH } from '../../lib/theme';
 import { BrandMark } from '../brand/BrandMark';
 import { AddToOrderButton, roundButton } from '../cart/AddToOrderButton';
 import { PressableScale } from '../ui/PressableScale';
@@ -26,8 +26,12 @@ import { WishlistHeart } from './WishlistHeart';
   Its text part has a fixed height (CARD_BODY), so cards side by side and their skeletons are the same height.
 */
 
-/** The text under the photo: the price, two lines of name, the size and the round button. */
-export const CARD_BODY = 140;
+/**
+ * The text under the photo, from its parts: the price's full line, two lines of name, the size and the round button,
+ * with the gaps and padding below (styles.body). Never shorter than its text, so nothing is clipped.
+ */
+export const CARD_BODY =
+  space[1] + text.price.lineHeight + space[1] + text.callout.lineHeight * 2 + space[1] + layout.compact + space[3];
 
 export const ProductCard = memo(function ProductCard({ product }: { product: Card }) {
   const out = product.stock_state === 'out';

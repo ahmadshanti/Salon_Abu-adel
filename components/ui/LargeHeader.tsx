@@ -29,6 +29,8 @@ import { Text } from './Text';
 
 /** How far the large title scrolls before the small one shows. */
 const COLLAPSE = text.largeTitle.lineHeight + space[2];
+/** The small title and the bar's hairline fade in over the last stretch; the large title is gone before they start. */
+const HANDOFF = COLLAPSE - space[4];
 
 export function useCollapsingHeader() {
   const scrollY = useSharedValue(0);
@@ -75,7 +77,7 @@ export function NavBar({
   const insets = useSafeAreaInsets();
   const margin = useScreenMargin();
   const collapsed = useAnimatedStyle(() => ({
-    opacity: scrollY ? interpolate(scrollY.value, [COLLAPSE - 16, COLLAPSE], [0, 1], Extrapolation.CLAMP) : 1,
+    opacity: scrollY ? interpolate(scrollY.value, [HANDOFF, COLLAPSE], [0, 1], Extrapolation.CLAMP) : 1,
   }));
   return (
     <View style={[styles.bar, { paddingTop: insets.top, paddingHorizontal: margin - space[3] }]}>
@@ -102,7 +104,8 @@ export function LargeTitle({ title, scrollY, subtitle }: { title: string; scroll
   const stretch = useAnimatedStyle(() => {
     const y = scrollY?.value ?? 0;
     return {
-      opacity: interpolate(y, [0, COLLAPSE], [1, 0], Extrapolation.CLAMP),
+      // Fully gone (0) by the time the compact header starts to show, never both at once.
+      opacity: interpolate(y, [0, HANDOFF], [1, 0], Extrapolation.CLAMP),
       transform: [{ scale: reduce ? 1 : interpolate(y, [-120, 0], [1.08, 1], Extrapolation.CLAMP) }],
     };
   });
@@ -171,6 +174,7 @@ const styles = StyleSheet.create({
   center: { position: 'absolute', left: TOUCH + space[4], right: TOUCH + space[4], alignItems: 'center' },
   icon: { width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' },
   hairline: { height: hairline, backgroundColor: ui.separator },
-  large: { gap: space[2], paddingTop: space[1], paddingBottom: space[4] },
+  // Clipped to its own box: no glyph of the large title ever paints outside it (under the bar).
+  large: { gap: space[2], paddingTop: space[1], paddingBottom: space[4], overflow: 'hidden' },
   origin: { transformOrigin: 'right center' },
 });

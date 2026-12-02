@@ -424,7 +424,7 @@ function OrderSheet({ prefill }: { prefill: Prefill }) {
             <Text variant="callout" tone="muted">
               المجموع
             </Text>
-            <Text variant="title" weight={700} tabular>
+            <Text variant="price" tabular>
               {formatPrice(total)}
             </Text>
           </View>

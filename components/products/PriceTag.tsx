@@ -1,6 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 import { discountPct, formatPrice } from '../../lib/format';
-import { colors, radius, space, text } from '../../lib/theme';
+import { colors, radius, space } from '../../lib/theme';
 import { Text } from '../ui/Text';
 
 /*
@@ -35,7 +35,7 @@ export function PriceTag({
   if (variant === 'stage') {
     return (
       <View style={styles.stage} accessible accessibilityLabel={spoken}>
-        <Text variant="title" weight={700} tone="accent" tabular style={styles.stageNow}>
+        <Text variant="price" tone="accent" tabular>
           {from && (
             <Text variant="caption" weight={500} tone="accent" style={styles.shekel}>
               من{' '}
@@ -86,7 +86,7 @@ export function PriceTag({
           )}
         </View>
       )}
-      <Text variant="title" tabular>
+      <Text variant="price" weight={600} tabular>
         {`${from ? 'من ' : ''}${formatPrice(price)}`}
       </Text>
     </View>
@@ -95,8 +95,6 @@ export function PriceTag({
 
 const styles = StyleSheet.create({
   stage: { flexDirection: 'row', alignItems: 'baseline', gap: space[2], flexWrap: 'wrap' },
-  // The card's price keeps its tight line, so the card's text part (CARD_BODY) stays the same height.
-  stageNow: { lineHeight: text.body.lineHeight },
   shekel: { opacity: 0.8 },
   struck: { textDecorationLine: 'line-through' },
   tag: { gap: 2, alignItems: 'flex-start' },

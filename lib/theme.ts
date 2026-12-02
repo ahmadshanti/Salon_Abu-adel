@@ -144,10 +144,15 @@ export const ui = {
 
 /**
  * The type scale, one for the whole app (iOS sizes, Readex Pro). Line heights are taller than Latin text needs:
- * Arabic has deep descenders and marks above and below the line.
+ * Arabic has deep descenders and marks above and below the line. Readex Pro's own line is 1.25× its size (ascent
+ * 1.0, descent 0.25): iOS clips the top of the glyphs when a line is shorter than that, so every step is at least
+ * 1.3× (checked below in development) and the large numerals (`price`, `largeTitle`) get more. A screen never sets
+ * its own, shorter lineHeight.
  */
 export const text = {
   largeTitle: { ...font(700), fontSize: 30, lineHeight: 42 },
+  /** Prices and totals: Readex Pro's tall numerals at 22 pt, with room above them. */
+  price: { ...font(700), fontSize: 22, lineHeight: 34 },
   title: { ...font(600), fontSize: 22, lineHeight: 32 },
   headline: { ...font(600), fontSize: 17, lineHeight: 26 },
   body: { ...font(400), fontSize: 16, lineHeight: 26 },
@@ -157,6 +162,16 @@ export const text = {
 } satisfies Record<string, TextStyle>;
 
 export type TextVariant = keyof typeof text;
+
+/** Line height ≥ 1.3× the size (≥ 1.45× from 20 pt): shorter lines cut Readex Pro's tops on iOS. */
+export const MIN_LINE = 1.3;
+export const MIN_LINE_LARGE = 1.45;
+if (__DEV__) {
+  for (const [name, s] of Object.entries(text)) {
+    const min = s.fontSize >= 20 ? MIN_LINE_LARGE : MIN_LINE;
+    if (s.lineHeight < s.fontSize * min) console.error(`text.${name}: lineHeight ${s.lineHeight} is under ${min}× ${s.fontSize}`);
+  }
+}
 
 /** Spacing on the 4-pt grid, and the few fixed measures every screen shares. */
 export const layout = {
