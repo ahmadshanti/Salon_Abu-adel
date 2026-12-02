@@ -2,11 +2,13 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { BookingFlow, type Barber, type Known, type Service } from '../../components/booking/BookingFlow';
+import { ReminderCard } from '../../components/booking/ReminderCard';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { NavBar } from '../../components/ui/LargeHeader';
 import { useScreenMargin } from '../../components/ui/Screen';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { getBarbers, getMyProfile, getServices } from '../../lib/data';
+import { remindForBooking } from '../../lib/reminders';
 import { useSession } from '../../lib/session';
 import { layout, space, ui } from '../../lib/theme';
 
@@ -104,7 +106,12 @@ export default function BookingScreen() {
       barbers={data.barbers}
       known={known}
       initialServiceId={params.service ?? null}
-      onBooked={() => (booked.current = true)}
+      onBooked={(b) => {
+        booked.current = true;
+        // Reminders already on: this booking's is scheduled now (step 4; the card asks otherwise).
+        void remindForBooking(b);
+      }}
+      afterBooking={(b) => <ReminderCard booking={b} />}
       onDone={() => {
         restart();
         router.navigate('/');

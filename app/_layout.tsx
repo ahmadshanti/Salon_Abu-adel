@@ -11,8 +11,10 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useState } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { ReminderTaps } from '../components/ReminderTaps';
 import { LaunchOverlay } from '../components/brand/LaunchOverlay';
 import { prefetchHome } from '../lib/home-store';
+import { startReminders, supported as remindersSupported } from '../lib/reminders';
 import { startWishlist } from '../lib/wishlist-store';
 import { ToastHost } from '../components/ui/Toast';
 import { colors } from '../lib/theme';
@@ -26,6 +28,9 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 // and storage only, nothing rendered), so the home is ready when it shows (lib/home-store.ts).
 prefetchHome();
 startWishlist();
+// The 30-minute booking reminders: reads the saved answer and iOS's permission (never asks), reconciles with the
+// account's coming bookings (lib/reminders.ts).
+startReminders();
 
 /*
   Customer app: every screen can be browsed signed out. Only the booking confirmation and the signed-in part of
@@ -63,6 +68,7 @@ export default function RootLayout() {
           <Stack.Screen name="gallery" />
         </Stack>
       )}
+      {ready && appShown && remindersSupported && <ReminderTaps />}
       <ToastHost />
       {launching && <LaunchOverlay ready={ready} onLeave={showApp} onDone={endLaunch} />}
     </GestureHandlerRootView>

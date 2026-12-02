@@ -1,7 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
-import { KeyRound, LogOut, MessageCircle, UserRound } from 'lucide-react-native';
+import { Bell, KeyRound, LogOut, MessageCircle, UserRound } from 'lucide-react-native';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { Linking, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Linking, RefreshControl, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChangePasswordForm } from '../../components/account/ChangePasswordForm';
 import { DeleteAccount } from '../../components/account/DeleteAccount';
@@ -19,6 +19,7 @@ import { Text } from '../../components/ui/Text';
 import { shownEmail } from '../../lib/account';
 import { getBarbers, getMyBookings, getMyFlag, getMyProfile } from '../../lib/data';
 import type { Profile } from '../../lib/queries';
+import { cancelAllReminders, reconcileReminders, supported as remindersSupported, turnRemindersOff, turnRemindersOn, useReminders } from '../../lib/reminders';
 import { signOutLocal, useSession } from '../../lib/session';
 import { colors, hairline, layout, radius, space, text, ui } from '../../lib/theme';
 import { forgotPasswordUrl, whatsappChatUrl } from '../../lib/whatsapp';
@@ -26,7 +27,8 @@ import { forgotPasswordUrl, whatsappChatUrl } from '../../lib/whatsapp';
 /*
   حسابي (D6). Signed in: the name as the large title, a profile card (the initial in a green circle, the name, the
   number), «مواعيدي» (the coming booking as a card on top, the history as rows), «المفضلة» as a grid, then grouped
-  rows: «بياناتي» and «كلمة المرور» (each a sheet with the website's form), «تواصل مع الصالون», «خروج»; then «حذف
+  rows: «بياناتي» and «كلمة المرور» (each a sheet with the website's form), «التذكير بالمواعيد» (step 4's switch),
+  «تواصل مع الصالون», «خروج»; then «حذف
   الحساب» alone in red text (the App Store's in-app deletion, a confirm sheet); then the credit in caption size.
   Signed out: the seal, one line about what an account gives, «ادخل» and «أنشئ حساباً» (the sign-in sheet), and the
   phone's «المفضلة» when it has something. The bookings load again each time the tab is shown and on pull, so one
@@ -155,6 +157,8 @@ function SignedIn({ userId, email, onDeleted }: { userId: string; email: string 
   const loadBookings = useCallback(async () => {
     const [rows, flag, barbers] = await Promise.all([getMyBookings(userId), getMyFlag(userId), getBarbers()]);
     setBookings(rows ? { kind: 'ready', rows, flag, barbers, at: new Date() } : { kind: 'error' });
+    // The 30-minute reminders follow the coming bookings, including any made or cancelled on the website (step 4).
+    if (rows) void reconcileReminders(rows);
   }, [userId]);
 
   useFocusEffect(
@@ -172,6 +176,7 @@ function SignedIn({ userId, email, onDeleted }: { userId: string; email: string 
   async function signOut() {
     if (leaving) return;
     setLeaving(true);
+    await cancelAllReminders();
     await signOutLocal();
     router.navigate('/');
   }
@@ -206,6 +211,7 @@ function SignedIn({ userId, email, onDeleted }: { userId: string; email: string 
         </ListGroup>
 
         <ListGroup icons>
+          {remindersSupported && <ReminderRow />}
           <ListRow
             title="تواصل مع الصالون"
             subtitle="واتساب"
@@ -247,8 +253,66 @@ function SignedIn({ userId, email, onDeleted }: { userId: string; email: string 
         <ChangePasswordForm />
       </Sheet>
 
-      <DeleteAccount open={open === 'delete'} onClose={close} upcoming={upcomingCount(bookings)} onDeleted={onDeleted} />
+      <DeleteAccount
+        open={open === 'delete'}
+        onClose={close}
+        upcoming={upcomingCount(bookings)}
+        onDeleted={(n) => {
+          void cancelAllReminders();
+          onDeleted(n);
+        }}
+      />
     </>
+  );
+}
+
+/**
+ * «التذكير بالمواعيد»: a switch (iOS's prompt the first time it's turned on). With the permission off in iOS's
+ * Settings, the row says so and opens Settings instead.
+ */
+function ReminderRow() {
+  const { choice, permission, loaded } = useReminders();
+  const [busy, setBusy] = useState(false);
+  const icon = <Bell size={18} color={colors.accentInk} strokeWidth={2.25} />;
+  if (permission === 'denied') {
+    return (
+      <ListRow
+        title="التذكير بالمواعيد"
+        subtitle="الإشعارات مقفلة لهالتطبيق. افتح الإعدادات وشغّلها."
+        icon={icon}
+        onPress={() => Linking.openSettings().catch(() => {})}
+        accessibilityHint="يفتح إعدادات الآيفون"
+      />
+    );
+  }
+  const on = choice === 'on' && permission === 'granted';
+  const toggle = async (next: boolean) => {
+    if (busy) return;
+    setBusy(true);
+    if (next) await turnRemindersOn();
+    else await turnRemindersOff();
+    setBusy(false);
+  };
+  return (
+    <ListRow
+      title="التذكير بالمواعيد"
+      subtitle="إشعار قبل كل موعد بنص ساعة"
+      icon={icon}
+      chevron={false}
+      haptic="selection"
+      onPress={() => void toggle(!on)}
+      accessibilityLabel={`التذكير بالمواعيد، ${on ? 'مشغّل' : 'مطفأ'}`}
+      trailing={
+        <Switch
+          value={on}
+          disabled={!loaded || busy}
+          onValueChange={(v) => void toggle(v)}
+          trackColor={{ true: colors.accent, false: colors.lineStrong }}
+          accessibilityElementsHidden
+          importantForAccessibility="no"
+        />
+      }
+    />
   );
 }
 

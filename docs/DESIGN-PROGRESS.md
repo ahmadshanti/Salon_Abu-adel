@@ -46,7 +46,7 @@ instead of asking; write each such choice under «Decisions to confirm».
 | 1. Wishlist without an account | done | see git log «Wishlist without an account» |
 | 2. D5 booking flow | done | see git log «D5: booking as a guided flow» |
 | 3. D6 account and sign-in | done | see git log «D6: account and sign-in» |
-| 4. Reminders | not started | |
+| 4. Reminders | done | see git log «Reminders 30 minutes before each booking» |
 | 5. D7 polish | not started | |
 
 ## Step notes
@@ -104,6 +104,30 @@ field; the cart's fields. Needs the mobile API: sign in → the name as title, t
 المفضلة»), «بياناتي» sheet saves and the card updates, «كلمة المرور» sheet, «ألغِ الموعد أو غيّر وقته» sheet, «خروج»,
 «حذف الحساب» sheet.
 
+### 4. Reminders 30 minutes before each booking
+
+`expo-notifications` ~58.1.11 (`npx expo install`), config plugin in app.json with `enableRemoteNotifications: false`
+(local only: no push entitlement). Everything is in `lib/reminders.ts`: started in `app/_layout.tsx` (reads the saved
+answer `adli-reminders` and iOS's permission; never asks); a tap opens حسابي (`components/ReminderTaps.tsx`, also
+when the tap started the app). Title «موعدك بعد نص ساعة», body «موعدك الساعة 7:00 مساءً عند أبو عادل · حلاقة كاملة»
+from the website's formatters (`formatSlot` → dates.ts / salon.ts, salon time). One reminder per booking, identifier
+`booking-<code>`; a pair gets one, for the first part; none under 30 minutes away.
+Hooks (all additive): the booking's success screen (`components/booking/ReminderCard.tsx` through BookingFlow's
+`afterBooking` slot: the question the first time, then «بنذكّرك قبل موعدك بنص ساعة.» when on); `onBooked` schedules
+it at once when already on; every «مواعيدي» load reconciles with the rows it just loaded; launch, sign-in and the
+switch reconcile from `getMyBookings`; «خروج», deletion and any sign-out (auth listener) cancel all; coming back from
+Settings re-reads the permission. Reconcile = add missing, cancel and re-add when the time or words changed
+(reschedule, another barber), cancel what is no longer coming (cancelled on the site too).
+حسابي: «التذكير بالمواعيد» row with a switch (first switch-on shows iOS's prompt); permission off in iOS → the row says
+so and opens Settings. The web has no local notifications: all of it is off there (row and card hidden).
+Checked: type check, iOS bundle (plugin resolves; no aps-environment), the card on web via a temporary bypass (removed).
+Not checkable here: the notification itself (needs the phone and a real booking).
+Test on the iPhone (needs the mobile API for a real booking): book a time more than 30 minutes away → the card →
+«ذكّرني» → iOS's prompt → allow → «بنذكّرك…»; to see one fire soon, book the earliest free time ~35 minutes ahead and
+wait; tap it → حسابي. Then: cancel that booking on the website, open مواعيدي (the reminder is gone); move a booking
+(the reminder moves); «خروج» (none left); turn the switch off/on; deny in iOS Settings → the row explains and opens
+Settings. Expo Go note: local notifications work in Expo Go on iOS; they show as from Expo Go.
+
 ## Decisions to confirm
 
 - Wishlist notices are toasts (the website's bottom status line has a «سجّل دخول» link inside; a toast can't hold a
@@ -128,6 +152,12 @@ field; the cart's fields. Needs the mobile API: sign in → the name as title, t
   moving first; the cancels inside it are red text.
 - D6: the delete confirm is red text («احذف حسابي نهائياً») over a secondary «لا، أبقِ حسابي» (never a red fill).
 - D6: «التذكير بالمواعيد» comes with step 4.
+- Reminders: «ذكّرني» followed by «Don't Allow» in iOS's prompt still counts as a yes in the app (so turning
+  notifications on in Settings is enough); the row in حسابي then explains and opens Settings.
+- Reminders: the card is not shown for a booking under 30 minutes away (there would be no reminder to promise); it
+  asks again on the next booking only if never answered.
+- Reminders: shown also while the app is open (banner + sound).
+- Reminders: the switch row sits first in the group with «تواصل مع الصالون» and «خروج».
 
 ## iPhone test checklist
 
