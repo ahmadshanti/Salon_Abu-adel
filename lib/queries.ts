@@ -431,12 +431,25 @@ export async function getCartPrices(db: Db, variantIds: string[]): Promise<CartP
 
 /**
  * The free times for a service and a barber, never cached: asked on every choice. With the session when there is
- * one, so booking_availability marks the days the customer already has a booking (`mine`).
+ * one, so booking_availability marks the days the customer already has a booking (`mine`). With a second service
+ * (two services in one booking): the starts where both fit one after the other (booking_availability_pair).
  */
-export async function getAvailability(db: Db, serviceId: string, barberId: string): Promise<AvailabilityDay[] | null> {
-  const { data, error } = await db.rpc('booking_availability', { p_service_id: serviceId, p_barber_id: barberId });
+export async function getAvailability(
+  db: Db,
+  serviceId: string,
+  barberId: string,
+  secondServiceId: string | null = null,
+): Promise<AvailabilityDay[] | null> {
+  if (secondServiceId === serviceId) return null;
+  const { data, error } = secondServiceId
+    ? await db.rpc('booking_availability_pair', {
+        p_first_service_id: serviceId,
+        p_second_service_id: secondServiceId,
+        p_barber_id: barberId,
+      })
+    : await db.rpc('booking_availability', { p_service_id: serviceId, p_barber_id: barberId });
   if (error) {
-    logError('booking_availability', error);
+    logError(secondServiceId ? 'booking_availability_pair' : 'booking_availability', error);
     return null;
   }
   return data as AvailabilityDay[];

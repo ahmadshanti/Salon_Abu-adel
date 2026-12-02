@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText } from '../components/AppText';
 import { Button } from '../components/Button';
 import { PhoneField, fieldInput, initialPhoneValue, type PhoneValue } from '../components/PhoneField';
+import { FieldError } from '../components/TextField';
 import { BrandMark } from '../components/brand/BrandMark';
 import { WhatsAppIcon } from '../components/icons';
 import { PriceTag } from '../components/products/PriceTag';
@@ -254,6 +255,10 @@ function OrderSheet({ prefill }: { prefill: Prefill }) {
           setPhase({ kind: 'error', message: 'في السلة شيء غير صحيح. احذف المنتجات وأضفها من جديد ثم أرسل الطلب.' });
         }
         break;
+      case 'sign_in':
+        // The app's own words (the website's order sheet never has a stale session), as the booking's sign_in says it.
+        setPhase({ kind: 'error', message: 'انتهت جلستك. سجّل الدخول من جديد لإرسال الطلب.' });
+        break;
       case 'network':
         setPhase({ kind: 'error', message: 'لا يوجد اتصال بالإنترنت. تأكد من الاتصال ثم أرسل الطلب من جديد.' });
         break;
@@ -376,7 +381,7 @@ function OrderSheet({ prefill }: { prefill: Prefill }) {
           onSubmitEditing={() => areaRef.current?.focus()}
           accessibilityLabel="الاسم"
         />
-        {nameError && <AppText style={styles.fieldError}>اكتب اسمك ليصل الطلب باسمك</AppText>}
+        {nameError && <FieldError>اكتب اسمك ليصل الطلب باسمك</FieldError>}
       </View>
       <View style={styles.field}>
         <AppText style={styles.label}>المنطقة (اختياري)</AppText>
@@ -405,7 +410,7 @@ function OrderSheet({ prefill }: { prefill: Prefill }) {
           }}
           invalid={phoneError}
         />
-        {phoneError && <AppText style={styles.fieldError}>{PHONE_MESSAGES[phoneProblem(phone.value) ?? 'number']}</AppText>}
+        {phoneError && <FieldError>{PHONE_MESSAGES[phoneProblem(phone.value) ?? 'number']}</FieldError>}
       </View>
 
       {changedNote && phase.kind !== 'error' && (
@@ -482,13 +487,6 @@ const styles = StyleSheet.create({
   field: { gap: space[1], marginBottom: space[3] },
   label: { ...font(500), fontSize: 14, lineHeight: 21 },
   textInput: { textAlign: 'right', writingDirection: 'rtl' },
-  fieldError: {
-    fontSize: 13,
-    lineHeight: 19,
-    paddingStart: space[2],
-    borderStartWidth: 2,
-    borderStartColor: colors.oud,
-  },
   error: {
     marginBottom: space[3],
     padding: space[3],

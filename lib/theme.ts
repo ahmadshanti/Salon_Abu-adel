@@ -39,6 +39,10 @@ export const colors = {
   stage: '#F3F5F3',
   ribbonNew: '#2F6046',
   onRibbon: '#FFFFFF',
+  /** The chosen service's ground on /booking: color-mix(in srgb, var(--accent) 8%, var(--surface)). */
+  accentWash: '#E6EDE9',
+  /** «ما لقيت وقت بناسبك؟» on /booking: color-mix(in srgb, var(--accent) 10%, var(--surface)). */
+  accentWashStrong: '#E3EBE6',
 } as const;
 
 /**

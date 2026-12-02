@@ -5,18 +5,21 @@ import type { PlacedOrder } from './whatsapp';
 import { supabase } from './supabase';
 
 /*
-  The website's five mobile endpoints, in one place. They are being added to the website now: this follows the agreed
-  contract and is the one file to adjust once ../Adli/docs/MOBILE-API.md exists.
+  The website's five mobile endpoints, in one place, as ../Adli/docs/MOBILE-API.md sets them:
 
-    POST /api/mobile/auth/sign-in    { phone, password }                         → 200 tokens
-    POST /api/mobile/auth/sign-up    { fullName, phone, password, email? }       → 201 tokens
+    POST /api/mobile/auth/sign-in    { phone, password }                         → 200 tokens · 404 no_account · 401 wrong_password
+    POST /api/mobile/auth/sign-up    { fullName, phone, password, email }        → 201 tokens
     POST /api/mobile/orders          { idempotencyKey, name, area, phone, items: [{variantId, qty}] }  → 201 the order
-    POST /api/mobile/bookings        { idempotencyKey, serviceId, barberId, startsAt, name, phone }  → 201 the booking
-    POST /api/mobile/account/delete  { confirm: true }                           → 200 { deleted: true }
+    POST /api/mobile/bookings        { idempotencyKey, serviceId, secondServiceId, barberId, startsAt, name, phone }
+                                                                                 → 201 the booking (with `parts` for two)
+    POST /api/mobile/account/delete  { confirm: true }                           → 200 { deleted: true, bookings_cancelled }
 
-  All JSON. Signed-in calls send (orders: only when signed in; a guest orders too) `Authorization: Bearer <access_token>` from the Supabase session. The tokens from
-  sign-in / sign-up go to supabase.auth.setSession(), so the app's client holds the session from then on.
-  Every refusal is mapped to the website's Arabic words; `network` means the request didn't come back.
+  All JSON; every error is { error: "<code>" } (bookings and orders keep their extra fields). Signed-in calls send
+  `Authorization: Bearer <access_token>` from the Supabase session (orders only when signed in: a guest orders too).
+  401 { error: "sign_in" } means the token is missing, malformed or expired: the session is refreshed once
+  (supabase.auth.refreshSession()) and the call retried; a second 401 is `sign_in`, and the customer is asked to sign
+  in again. The tokens from sign-in / sign-up go to supabase.auth.setSession(), so the app's client holds the session
+  from then on. Every refusal is mapped to the website's Arabic words; `network` means the request didn't come back.
 */
 
 type Tokens = { access_token: string; refresh_token: string; expires_at: number; user_id: string };
@@ -38,6 +41,26 @@ async function post(path: string, body: unknown, accessToken?: string): Promise<
   } catch {
     return { status: 0, body: null };
   }
+}
+
+/** A 401 with { error: "sign_in" }: the token wasn't accepted. */
+const signInAnswer = (answer: Answer) =>
+  answer.status === 401 && (answer.body as { error?: unknown } | null)?.error === 'sign_in';
+
+/**
+ * A signed-in call: with the current token; on 401 sign_in the session is refreshed once and the call retried with
+ * the new token. `token: null` when there is no session at all (or the refresh failed): the caller decides.
+ * `optional`: a guest may call it without a token (orders).
+ */
+async function postAs(path: string, body: unknown, optional = false): Promise<Answer | { status: 'no_session' }> {
+  const token = await accessToken();
+  if (!token) return optional ? post(path, body) : { status: 'no_session' };
+  const first = await post(path, body, token);
+  if (!signInAnswer(first)) return first;
+  const { data, error } = await supabase.auth.refreshSession();
+  const fresh = data.session?.access_token;
+  if (error || !fresh) return first;
+  return post(path, body, fresh);
 }
 
 /** The error code an endpoint answered, or `failed` when the body isn't one we know. */
@@ -95,7 +118,8 @@ export const SIGN_UP_MESSAGES: Record<SignUpError, string> = {
   phone_invalid: PHONE_MESSAGES.number,
   invalid: UNEXPECTED,
   phone_taken: 'لهذا الرقم حساب عندنا.',
-  email_exists: 'لهذا البريد حساب من قبل. ادخل به من صفحة الدخول.',
+  // The website offers «ادخل بالإيميل» here; the app signs in by number only, so it says what to do instead.
+  email_exists: 'لهذا البريد حساب عندنا من قبل. اترك البريد فارغاً، أو تواصل مع الصالون.',
   rate_limited: RATE_LIMITED,
   failed: UNEXPECTED,
   network: NETWORK,
@@ -126,6 +150,8 @@ export type OrderRefusal =
   | { error: 'rate_limited' }
   /** The salon blocked this account; ordering signed out (as a guest) still works. */
   | { error: 'blocked' }
+  /** A token was sent but isn't valid, even after a refresh: sign in again (never a silent guest order). */
+  | { error: 'sign_in' }
   | { error: 'failed' }
   | { error: 'network' };
 
@@ -144,8 +170,8 @@ export async function placeOrder(input: {
   phone: string;
   items: { variantId: string; qty: number }[];
 }): Promise<OrderResult> {
-  const token = await accessToken();
-  const answer = await post('/api/mobile/orders', input, token ?? undefined);
+  const answer = await postAs('/api/mobile/orders', input, true);
+  if (answer.status === 'no_session') return { ok: false, error: 'sign_in' };
   if (answer.status === 0) return { ok: false, error: 'network' };
   const body = answer.body as Record<string, unknown> | null;
   if ((answer.status === 201 || answer.status === 200) && body && typeof body.code === 'string') {
@@ -164,6 +190,7 @@ export async function placeOrder(input: {
     }
     case 'rate_limited':
     case 'blocked':
+    case 'sign_in':
       return { ok: false, error: body.error };
     default:
       return { ok: false, error: 'failed' };
@@ -207,14 +234,15 @@ export type BookingResult =
 export async function createBooking(input: {
   idempotencyKey: string;
   serviceId: string;
+  /** A second service right after the first, with the same barber (create_booking_pair); null for one. */
+  secondServiceId?: string | null;
   barberId: string;
   startsAt: string;
   name: string;
   phone: string;
 }): Promise<BookingResult> {
-  const token = await accessToken();
-  if (!token) return { ok: false, error: 'sign_in' };
-  const answer = await post('/api/mobile/bookings', input, token);
+  const answer = await postAs('/api/mobile/bookings', { ...input, secondServiceId: input.secondServiceId ?? null });
+  if (answer.status === 'no_session') return { ok: false, error: 'sign_in' };
   if (answer.status === 0) return { ok: false, error: 'network' };
   if (answer.status === 201 || answer.status === 200) return { ok: true, booking: answer.body as PlacedBooking };
   const error = errorOf(answer, BOOKING_ERRORS);
@@ -224,11 +252,12 @@ export async function createBooking(input: {
 
 /* ---------- Account deletion ---------- */
 
-const DELETE_ERRORS = ['staff', 'has_debt', 'failed'] as const;
+const DELETE_ERRORS = ['invalid', 'staff', 'has_debt', 'failed'] as const;
 export type DeleteError = (typeof DELETE_ERRORS)[number] | 'sign_in' | 'network';
 
 /** The website has no account deletion yet, so these words are the app's own. `contact`: show «تواصل مع الصالون». */
 export const DELETE_MESSAGES: Record<DeleteError, { text: string; contact?: boolean }> = {
+  invalid: { text: 'تعذّر حذف الحساب الآن. حاول مرة أخرى بعد قليل.' },
   staff: { text: 'هذا حساب من فريق الصالون، وما بينحذف من التطبيق.', contact: true },
   has_debt: { text: 'على حسابك مبلغ للصالون، فما بنقدر نحذفه هلّق.', contact: true },
   failed: { text: 'تعذّر حذف الحساب الآن. حاول مرة أخرى بعد قليل.' },
@@ -236,16 +265,19 @@ export const DELETE_MESSAGES: Record<DeleteError, { text: string; contact?: bool
   network: { text: NETWORK },
 };
 
-/** Deletes the signed-in account on the website, then signs out on this phone. */
-export async function deleteAccount(): Promise<{ ok: true } | { ok: false; error: DeleteError }> {
-  const token = await accessToken();
-  if (!token) return { ok: false, error: 'sign_in' };
-  const answer = await post('/api/mobile/account/delete', { confirm: true }, token);
+/**
+ * Deletes the signed-in account on the website, then signs out on this phone. `bookingsCancelled`: how many coming
+ * bookings were cancelled with it. A `failed` can be asked again: it finishes the deletion.
+ */
+export async function deleteAccount(): Promise<{ ok: true; bookingsCancelled: number } | { ok: false; error: DeleteError }> {
+  const answer = await postAs('/api/mobile/account/delete', { confirm: true });
+  if (answer.status === 'no_session') return { ok: false, error: 'sign_in' };
   if (answer.status === 0) return { ok: false, error: 'network' };
-  if (answer.status === 200 && (answer.body as { deleted?: unknown } | null)?.deleted === true) {
+  const body = answer.body as { deleted?: unknown; bookings_cancelled?: unknown } | null;
+  if (answer.status === 200 && body?.deleted === true) {
     // The account is gone, so its refresh token is too: forget the session on this phone only.
     await supabase.auth.signOut({ scope: 'local' });
-    return { ok: true };
+    return { ok: true, bookingsCancelled: typeof body.bookings_cancelled === 'number' ? body.bookings_cancelled : 0 };
   }
   if (answer.status === 401) return { ok: false, error: 'sign_in' };
   return { ok: false, error: errorOf(answer, DELETE_ERRORS) };
