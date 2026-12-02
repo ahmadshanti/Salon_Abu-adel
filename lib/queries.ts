@@ -471,19 +471,25 @@ export async function getMyProfile(db: Db, userId: string): Promise<Profile | nu
 /** Another account has this number (profiles_phone_national_key): said plainly, never which account. */
 export const PHONE_TAKEN = 'لهذا الرقم حساب آخر عندنا. إذا كان الرقم لك، تواصل مع الصالون.';
 
-export type ProfileResult = { ok: true } | { ok: false; error: string; field?: 'full_name' | 'phone' };
+export type ProfileResult = { ok: true } | { ok: false; error: string; field?: 'full_name' | 'area' | 'phone' };
 
 /**
- * Saves the name and the number (customers may update full_name, area and phone; the app shows the first two and
- * leaves area as it is). `phone` is the full form from the phone field; the profiles trigger checks it again.
+ * Saves «بياناتي»: the name, the area (optional) and the number, checked in the website's order (updateProfile).
+ * `phone` is the full form from the phone field; the profiles trigger checks it again.
  */
-export async function updateMyProfile(db: Db, userId: string, input: { full_name: string; phone: string }): Promise<ProfileResult> {
+export async function updateMyProfile(
+  db: Db,
+  userId: string,
+  input: { full_name: string; area: string; phone: string },
+): Promise<ProfileResult> {
   const full_name = input.full_name.trim();
   if (full_name.length < 1 || full_name.length > 80) return { ok: false, error: 'اكتب اسمك (حتى 80 حرفاً).', field: 'full_name' };
+  const area = input.area.trim();
+  if (area.length > 80) return { ok: false, error: 'المنطقة طويلة. اكتبها في 80 حرفاً على الأكثر.', field: 'area' };
   const phone = normalizeMobile(input.phone.trim());
   if (!phone) return { ok: false, error: PHONE_MESSAGES[phoneProblem(input.phone) ?? 'number'], field: 'phone' };
 
-  const { error } = await db.from('profiles').update({ full_name, phone }).eq('id', userId);
+  const { error } = await db.from('profiles').update({ full_name, area: area || null, phone }).eq('id', userId);
   if (error && error.code === '23505' && (error.message ?? '').includes('profiles_phone_national_key')) {
     return { ok: false, error: PHONE_TAKEN, field: 'phone' };
   }

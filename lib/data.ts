@@ -13,7 +13,7 @@ export const getAvailability = (serviceId: string, barberId: string, secondServi
   q.getAvailability(supabase, serviceId, barberId, secondServiceId);
 
 export const getMyProfile = (userId: string) => q.getMyProfile(supabase, userId);
-export const updateMyProfile = (userId: string, input: { full_name: string; phone: string }) =>
+export const updateMyProfile = (userId: string, input: { full_name: string; area: string; phone: string }) =>
   q.updateMyProfile(supabase, userId, input);
 export const getMyBookings = (userId: string) => q.getMyBookings(supabase, userId);
 export const getMyFlag = (userId: string) => q.getMyFlag(supabase, userId);
