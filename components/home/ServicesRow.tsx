@@ -23,7 +23,9 @@ export function ServicesRow({ services }: { services: SalonService[] }) {
   const [all, setAll] = useState(false);
   const bookable = services.filter((s) => s.bookable_online);
   const addons = services.filter((s) => !s.bookable_online);
-  const book = () => router.navigate('/booking');
+  // احجز with this service chosen, on the next step (a new flow each tap).
+  const book = (id?: string) =>
+    router.navigate(id ? { pathname: '/booking', params: { service: id, at: String(Date.now()) } } : '/booking');
 
   return (
     <View style={styles.section}>
@@ -32,7 +34,7 @@ export function ServicesRow({ services }: { services: SalonService[] }) {
         {bookable.map((s) => (
               <PressableScale
                 key={s.id}
-                onPress={book}
+                onPress={() => book(s.id)}
                 haptic="light"
                 accessibilityRole="button"
                 accessibilityLabel={`${s.name_ar}، ${s.duration_min} دقيقة، ${formatPrice(s.price_ils)}`}

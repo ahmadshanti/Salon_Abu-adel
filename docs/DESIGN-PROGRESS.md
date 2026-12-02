@@ -44,7 +44,7 @@ instead of asking; write each such choice under «Decisions to confirm».
 | D3 home (+ fixes) | done, approved | 736cce3, e9dc2dd |
 | D4 products, product page, cart | done, approved | 818872a |
 | 1. Wishlist without an account | done | see git log «Wishlist without an account» |
-| 2. D5 booking flow | not started | |
+| 2. D5 booking flow | done | see git log «D5: booking as a guided flow» |
 | 3. D6 account and sign-in | not started | |
 | 4. Reminders | not started | |
 | 5. D7 polish | not started | |
@@ -62,10 +62,34 @@ Checked on web: a signed-out heart fills, shows the hint, is stored, and is stil
 Test on the iPhone: heart signed out (no sign-in sheet), close and reopen the app (still filled); then, once the mobile
 API is live, sign in and see the hearts saved as a guest stay filled (merged into the account).
 
+### 2. D5 booking as a guided flow
+
+`components/booking/BookingFlow.tsx` keeps every piece of logic as it was (idempotency key, availability fetch, the
+choose* handlers, `submit`, every message) and only changes how it is shown: steps «الخدمة» → «الحلاق» (skipped when the
+salon has one barber) → «اليوم والوقت» → «المراجعة», one per screen, with a thin green progress bar under the NavBar, a
+back chevron after the first step, and a BottomBar that carries the running summary and «التالي» (disabled until the
+step is chosen), then the red «أكّد الحجز» (or «سجّل الدخول للحجز» signed out) on the review. Times are grouped
+«الظهر» / «المساء»; the «ما لقيت وقت بناسبك؟» row opens WhatsApp with the same text as before. Success: the new
+`components/booking/SuccessCheck.tsx` (a green disc springs in, the check draws itself; still under Reduce Motion), the
+details, a plain «مواعيدي», «تم» in the BottomBar, and a slot (`afterBooking`) for step 4's reminder card. Errors are
+the new `components/ui/Notice.tsx` cards. A home service card opens احجز with `?service=<id>` and lands on the next step.
+Sign-in from the review is the same modal as before; the flow stays mounted under it, so every choice is kept.
+Checked: type check, iOS bundle, web screenshots (`design-review/D5/`), no page errors.
+Test on the iPhone: tap a service card on الرئيسية (lands on الحلاق with it chosen); next / back with the chevron (choices
+kept); the time step grouped and the WhatsApp row; the review signed out → «سجّل الدخول للحجز» → sign in → back on the
+review with everything kept; then (needs the mobile API) «أكّد الحجز» → the check animation → «تم» returns to الرئيسية.
+
 ## Decisions to confirm
 
 - Wishlist notices are toasts (the website's bottom status line has a «سجّل دخول» link inside; a toast can't hold a
   link, so the hint says it in words). The merge-limit notice is a toast without the «افتح المفضلة» link.
+- D5: «الظهر» is before 5:00 pm salon time, «المساء» 5:00 pm on (and after midnight, for late slots).
+- D5: «تم» starts a fresh flow and goes to الرئيسية; the success screen also keeps a plain «مواعيدي» button.
+- D5: «أضف إلى التقويم» (mentioned in the brief) is left out: it needs expo-calendar and a calendar permission, which is
+  more than the brief's success screen asks for. Easy to add later.
+- D5: a booking refused because the time was just taken returns to the time step and shows the message there.
+- D5: a home service card always starts a new flow with that service (any half-done flow is replaced).
+- D5: the old header (shears picture and intro) is gone; the intro line sits on the service step.
 
 ## iPhone test checklist
 
