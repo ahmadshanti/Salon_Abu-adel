@@ -85,6 +85,17 @@ summary and review; on الرئيسية scroll slowly past the title and stop at
    المنتجات, الرئيسية and the product page has one 34-pt line height with no span differing.
    Retest: the tops of the big prices in المنتجات (with and without a struck old price), the home rails, the product
    page; cards in a row still the same height.
+4. **The phone prefix's white indicator covered the number** (it sat outside the control, over the input). The cause
+   in `components/ui/SegmentedControl.tsx`: the indicator was placed by `left`/`right` and moved by a `translateX`
+   computed for one direction. iOS's forced RTL swaps `left` and `right` but never flips `translateX`, so in the
+   left-to-right prefix control the indicator started at the right edge and slid further right, out of the control.
+   Now it follows the measured layout: each segment's x and width and the indicator's own resting x (all physical),
+   so it slides by the difference, right in RTL and LTR on both iOS and the web; and the track clips
+   (`overflow: 'hidden'`), so it can never cover anything beside it. One control serves every use: the phone field
+   (sign-up, the cart, the booking review, بياناتي) and the gallery's «الظهر / المساء» (the booking flow's
+   «الظهر» / «المساء» are headings, not a control). Checked on web: sign-up, and both directions in the gallery;
+   the indicator is under the chosen segment and inside the track after every tap.
+   Retest: pick +970 and +972 in sign-up, the cart, the booking review and بياناتي; the number stays fully visible.
 
 ## Status
 

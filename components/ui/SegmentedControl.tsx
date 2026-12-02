@@ -7,11 +7,17 @@ import { Text } from './Text';
 
 /*
   iOS's segmented control in the brand: a sunk track, a white thumb that slides to the chosen segment on a spring
-  (a fade with Reduce Motion), a selection haptic. Equal segments. The app is always right to left, so the first
-  option sits at the right and the thumb moves left (negative x) as the index grows.
+  (a fade with Reduce Motion), a selection haptic. Equal segments.
+
+  The thumb follows the measured layout, never a computed side: each segment's x and width (onLayout, physical
+  pixels) and the thumb's own resting x, so the slide is just the difference. That holds in RTL and LTR, with
+  iOS's forced RTL (which swaps left/right insets but never translateX) and on the web. The track clips, so the
+  thumb can never cover what sits beside the control.
 */
 
 const PAD = 2;
+
+type Box = { x: number; width: number };
 
 export function SegmentedControl<T extends string>({
   options,
@@ -28,30 +34,56 @@ export function SegmentedControl<T extends string>({
   ltr?: boolean;
 }) {
   const reduce = useReducedMotion();
-  const [width, setWidth] = useState(0);
   const index = options.findIndex((o) => o.value === value);
-  const segment = width > 0 ? (width - PAD * 2) / options.length : 0;
+  const [boxes, setBoxes] = useState<(Box | undefined)[]>([]);
+  const [rest, setRest] = useState<number | null>(null);
   const x = useSharedValue(0);
-  const shown = useSharedValue(index >= 0 ? 1 : 0);
+  const shown = useSharedValue(0);
+  const placed = useSharedValue(false);
+
+  const target = index >= 0 ? boxes[index] : undefined;
+  const width = boxes.find(Boolean)?.width ?? 0;
 
   useEffect(() => {
-    if (segment === 0) return;
-    const to = (ltr ? 1 : -1) * Math.max(index, 0) * segment;
-    x.value = reduce || shown.value === 0 ? to : withSpring(to, motion.spring);
-    shown.value = withTiming(index >= 0 ? 1 : 0, { duration: motion.fast });
-  }, [index, segment, ltr, reduce, x, shown]);
+    if (index < 0) {
+      shown.value = withTiming(0, { duration: motion.fast });
+      return;
+    }
+    if (!target || rest === null) return;
+    const to = target.x - rest;
+    // The first placement (and Reduce Motion) jumps; after that it slides.
+    x.value = reduce || !placed.value ? to : withSpring(to, motion.spring);
+    shown.value = placed.value ? withTiming(1, { duration: motion.fast }) : 1;
+    placed.value = true;
+  }, [index, target, rest, reduce, x, shown, placed]);
 
   const thumb = useAnimatedStyle(() => ({ opacity: shown.value, transform: [{ translateX: x.value }] }));
+
+  const measure = (i: number) => (e: { nativeEvent: { layout: Box } }) => {
+    const { x: bx, width: bw } = e.nativeEvent.layout;
+    setBoxes((prev) => {
+      const old = prev[i];
+      if (old && old.x === bx && old.width === bw) return prev;
+      const next = prev.slice();
+      next[i] = { x: bx, width: bw };
+      return next;
+    });
+  };
 
   return (
     <View
       style={[styles.track, ltr && styles.ltr]}
-      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
       accessibilityRole="radiogroup"
       accessibilityLabel={accessibilityLabel}
     >
-      {segment > 0 && <Animated.View style={[styles.thumb, ltr ? { left: PAD } : { right: PAD }, { width: segment }, thumb]} />}
-      {options.map((o) => {
+      {width > 0 && (
+        <Animated.View
+          pointerEvents="none"
+          onLayout={(e) => setRest(e.nativeEvent.layout.x)}
+          style={[styles.thumb, { width }, thumb]}
+        />
+      )}
+      {options.map((o, i) => {
         const on = o.value === value;
         return (
           <Pressable
@@ -64,6 +96,7 @@ export function SegmentedControl<T extends string>({
             accessibilityRole="radio"
             accessibilityState={{ selected: on }}
             accessibilityLabel={o.label}
+            onLayout={measure(i)}
             style={styles.segment}
           >
             <Text variant="callout" weight={on ? 600 : 500} tone={on ? 'ink' : 'muted'} align="center" numberOfLines={1} tabular ltr={ltr}>
@@ -83,11 +116,13 @@ const styles = StyleSheet.create({
     padding: PAD,
     borderRadius: radius.md,
     backgroundColor: ui.fill,
+    overflow: 'hidden',
   },
   // Left to right inside a right-to-left screen: the row reversed (the `direction` style is iOS-only).
   ltr: { flexDirection: 'row-reverse' },
   thumb: {
     position: 'absolute',
+    start: PAD,
     top: PAD,
     bottom: PAD,
     borderRadius: radius.md - PAD,
