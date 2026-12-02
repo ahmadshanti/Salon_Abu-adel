@@ -5,11 +5,9 @@ import { StyleSheet, type TextStyle, type ViewStyle } from 'react-native';
   only place a colour, radius, spacing or font size is written in the app. Screens read these values; they never
   hard-code one.
 
-  Two layers while the design pass (D1–D7) moves the screens over:
-    - the native app's system, at the bottom of this file (`ui`, `text`, `layout`, `motion`): the type scale, the
-      4-pt spacing, the surfaces and radii every screen uses once it is moved to components/ui;
-    - the website's tokens above it (`type`, the larger `space` steps, `radius.hair`), still read by the screens not
-      moved yet. They go when the last screen is moved.
+  The website's colours (`colors`, `band`) and the native app's system built on them in the design pass (D1–D7):
+  `ui` (surfaces), `text` (the one type scale), `space` / `layout` (the 4-pt grid and the shared measures), `radius`,
+  `motion`. The website's own type styles, hairline radius and shadows were removed in D7, once no screen read them.
 
   Day only: the website's default for everyone (night is a choice there, not offered in the app). The green band
   (the website's [data-theme="green"]: the footer, the services marquee) has its own set, `band`.
@@ -28,16 +26,13 @@ export const colors = {
   accent: '#3E7A5A',
   /** The same green as text, links, outlines, secondary buttons, the mono logo. */
   accentInk: '#3E7A5A',
-  accentBright: '#346A4D',
   onAccent: '#FFFFFF',
   /** Booking buttons only. */
   book: '#D92D20',
-  bookBright: '#B42318',
   onBook: '#FFFFFF',
   sale: '#B42318',
   saleSoft: '#FEE4E2',
   oud: '#A8441E',
-  whatsapp: '#3E7A5A',
   onWhatsapp: '#FFFFFF',
   scrim: '#0D1210',
   media: '#0F1411',
@@ -47,8 +42,6 @@ export const colors = {
   onRibbon: '#FFFFFF',
   /** The chosen service's ground on /booking: color-mix(in srgb, var(--accent) 8%, var(--surface)). */
   accentWash: '#E6EDE9',
-  /** «ما لقيت وقت بناسبك؟» on /booking: color-mix(in srgb, var(--accent) 10%, var(--surface)). */
-  accentWashStrong: '#E3EBE6',
 } as const;
 
 /**
@@ -87,8 +80,6 @@ export const space = {
 } as const;
 
 export const radius = {
-  /** Fields and rows. */
-  hair: 2,
   /** Panels and the photo frame; the app's cards and inputs. */
   md: 12,
   /** Sheets and large media. */
@@ -121,36 +112,6 @@ export const font = (weight: 300 | 400 | 500 | 600 | 700): TextStyle => ({
             ? fontFiles.semibold
             : fontFiles.bold,
 });
-
-/** The website's type styles (tokens.css). Arabic text never under 13px. */
-export const type = {
-  displayLg: { ...font(700), fontSize: 30, lineHeight: 30 * 1.35 },
-  displayMd: { ...font(700), fontSize: 30, lineHeight: 30 * 1.35 },
-  title: { ...font(600), fontSize: 24, lineHeight: 24 * 1.5 },
-  bodyLg: { ...font(300), fontSize: 18, lineHeight: 18 * 1.85 },
-  body: { ...font(400), fontSize: 16, lineHeight: 16 * 1.75 },
-  label: { ...font(500), fontSize: 14, lineHeight: 14 * 1.5 },
-  caption: { ...font(400), fontSize: 13, lineHeight: 13 * 1.5 },
-  price: { ...font(600), fontSize: 22, lineHeight: 22 * 1.2 },
-} satisfies Record<string, TextStyle>;
-
-/* ---------- Shadows (no grey shadows under cards) ---------- */
-
-/** --shadow-glow: around the chosen product and the primary button. */
-export const shadowGlow: ViewStyle = {
-  shadowColor: colors.ink,
-  shadowOffset: { width: 0, height: 10 },
-  shadowOpacity: 0.1,
-  shadowRadius: 14,
-};
-
-/** --shadow-panel: the layers' top edge and sheets. */
-export const shadowPanel: ViewStyle = {
-  shadowColor: colors.ink,
-  shadowOffset: { width: 0, height: -10 },
-  shadowOpacity: 0.06,
-  shadowRadius: 16,
-};
 
 /** Minimum touch target. */
 export const TOUCH = 44;
@@ -222,6 +183,8 @@ export const layout = {
   button: 50,
   /** A compact button or chip (its touch area is still TOUCH). */
   compact: 36,
+  /** The round × that closes a sheet (its touch area is still TOUCH). */
+  closeDisc: 30,
 } as const;
 
 export const hairline = StyleSheet.hairlineWidth;

@@ -20,7 +20,7 @@ import { getAvailability } from '../../lib/data';
 import { formatPrice } from '../../lib/format';
 import { haptics } from '../../lib/haptics';
 import { PHONE_MESSAGES, localForm, nationalMobile, parseMobile, phoneProblem } from '../../lib/phone';
-import { colors, hairline, layout, motion, radius, space, text, ui } from '../../lib/theme';
+import { colors, hairline, layout, motion, radius, space, ui } from '../../lib/theme';
 import { noTimeUrl } from '../../lib/whatsapp';
 import { PhoneField, initialPhoneValue, type PhoneValue } from '../PhoneField';
 import { TextField } from '../TextField';

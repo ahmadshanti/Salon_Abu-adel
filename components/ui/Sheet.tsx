@@ -137,7 +137,7 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'center', minHeight: TOUCH },
   title: { flex: 1 },
   close: { width: TOUCH, height: TOUCH, alignItems: 'flex-end', justifyContent: 'center', marginEnd: -space[2] },
-  closeDisc: { width: 30, height: 30, borderRadius: radius.pill, backgroundColor: ui.fill, alignItems: 'center', justifyContent: 'center' },
+  closeDisc: { width: layout.closeDisc, height: layout.closeDisc, borderRadius: radius.pill, backgroundColor: ui.fill, alignItems: 'center', justifyContent: 'center' },
   scroll: { flexGrow: 0 },
   content: { gap: layout.cardGap, paddingTop: space[1] },
   footer: { gap: space[2], paddingTop: space[3], borderTopWidth: hairline, borderTopColor: ui.separator, backgroundColor: ui.card },

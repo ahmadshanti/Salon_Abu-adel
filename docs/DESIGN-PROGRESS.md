@@ -35,6 +35,28 @@ booking; Expo Go SDK 58 libraries. Every step: `npx tsc --noEmit`, `npx expo exp
 `design-review/<step>/` (gitignored), `npx expo start --web --no-dev --minify --clear` for anything that moves. Decide
 instead of asking; write each such choice under «Decisions to confirm».
 
+## Summary (2026-12-03): everything asked is done
+
+All five steps are built, checked (type check, iOS bundle, phone-width web screenshots, the production web build) and
+pushed, one commit each. Nothing has been tried on an iPhone since D4; the checklist below is in the order to test.
+What could not be checked here: anything that needs the website's mobile API to be live (signing in, booking,
+ordering, the wishlist sync, a reminder from a real booking, deletion), and a notification actually firing.
+
+1. **Wishlist without an account** (c8f9da5): hearts work signed out (saved on the phone), merged into the account on
+   sign-in, the website's way and limits.
+2. **D5, booking as a guided flow** (95acfb8): one decision per screen, progress bar, back chevron, BottomBar summary
+   with «التالي» / red «أكّد الحجز», times grouped «الظهر» / «المساء», the WhatsApp row, the success check, home service
+   cards open the flow with the service chosen. Booking logic untouched.
+3. **D6, account and sign-in** (e4dbd1d): حسابي as a profile card and grouped lists, مواعيدي, المفضلة grid (+ a full
+   المفضلة screen), بياناتي / كلمة المرور sheets, red «حذف الحساب» row; signed-out حسابي without a card; sign-in /
+   sign-up as full-height sheets with the button pinned above the keyboard; the prefix as a segmented control inside
+   the number field (cart and booking fields restyled too); cancel / reschedule and delete sheets on the UI kit.
+4. **Reminders** (20f0b94): a local notification 30 minutes before each booking, asked on the first booking's success
+   screen, a switch in حسابي, kept in step with the account's bookings (website ones too), cancelled on sign-out and
+   deletion; a tap opens حسابي.
+5. **D7, polish** («D7: polish»): the checklist pass below, the website's old tokens and seven unused components
+   removed, the list of what still looks like a website.
+
 ## Status
 
 | Step | State | Commit |
@@ -43,11 +65,11 @@ instead of asking; write each such choice under «Decisions to confirm».
 | D2 launch | done, approved | 556be69 |
 | D3 home (+ fixes) | done, approved | 736cce3, e9dc2dd |
 | D4 products, product page, cart | done, approved | 818872a |
-| 1. Wishlist without an account | done | see git log «Wishlist without an account» |
-| 2. D5 booking flow | done | see git log «D5: booking as a guided flow» |
-| 3. D6 account and sign-in | done | see git log «D6: account and sign-in» |
-| 4. Reminders | done | see git log «Reminders 30 minutes before each booking» |
-| 5. D7 polish | not started | |
+| 1. Wishlist without an account | done | c8f9da5 |
+| 2. D5 booking flow | done | 95acfb8 |
+| 3. D6 account and sign-in | done | e4dbd1d |
+| 4. Reminders | done | 20f0b94 |
+| 5. D7 polish | done | see git log «D7: polish» (the last commit of the pass) |
 
 ## Step notes
 
@@ -128,6 +150,40 @@ wait; tap it → حسابي. Then: cancel that booking on the website, open مو
 (the reminder moves); «خروج» (none left); turn the switch off/on; deny in iOS Settings → the row explains and opens
 Settings. Expo Go note: local notifications work in Expo Go on iOS; they show as from Expo Go.
 
+### 5. D7 polish
+
+Checked against the brief's D7 checklist, screen by screen (web screenshots of every screen again in
+`design-review/D7/`):
+- **One type scale, one spacing system, no hard-coded colours:** no font size, line height or colour literal is
+  left in a screen (scan of app/ and components/); the last screen-level user of the website's type styles
+  (PriceTag) is on the `text` scale. Left as is on purpose: the 2-pt gap between a row's title and subtitle, and the
+  ribbon's drawing geometry on the product card.
+- **Radii:** cards and fields `radius.md`, sheets `radius.lg`, buttons and chips `radius.pill`; the round × of every
+  sheet is now one size (`layout.closeDisc`; the cart's was 32, the rest 30). The photo viewers keep their larger dark
+  × over photos.
+- **Press feedback, 44-pt targets, haptics:** every press goes through PressableScale / ListRow / Button (scale or
+  highlight, the haptic of its kind); small buttons and chips get a hit slop to 44 pt.
+- **Skeletons, empty and error states with a retry:** no spinner is left outside a button's loading state; every
+  «تعذّر…» has «أعد المحاولة» (home, احجز, المنتجات, product, search, مواعيدي, the times).
+- **VoiceOver:** every icon-only button has a label (scan of all Pressable / PressableScale).
+- **Layout jumps:** skeletons match their content's size (cards, profile card, مواعيدي card, times).
+- **Removed:** the website's `type` styles, `radius.hair`, `shadowGlow`, `shadowPanel`, and the colours only the old
+  components used (`accentBright`, `bookBright`, `whatsapp`, `accentWashStrong`) from `lib/theme.ts`; the old
+  components `Alert`, `AppText`, `Button`, `Chip`, `Placeholder`, `Curtain`, `OpenNow`; `assets/images/shears.webp`.
+  The cart uses the shared `Notice` (its «تواصل مع الصالون» is now a plain button, not an underlined link).
+- Kept: `app/gallery.tsx` (the development-only component gallery, a long press on the حسابي tab; never in a
+  release build).
+
+**Still looks like a website** (not changed: each is the website's behaviour or would need a logic change):
+- Ordering ends in WhatsApp («أرسل الطلب على واتساب»), and «نسيت كلمة المرور؟» opens a WhatsApp chat: a website
+  hand-off rather than an in-app flow.
+- «سياسة الخصوصية» opens the website in a browser sheet.
+- Sign-in is a phone number and a password only: no Sign in with Apple, Face ID or passkeys.
+- The green band sections on الرئيسية (the services marquee, the salon block) are the website's look, kept by D3.
+- The profile card shows the number as stored (+970599123456), not grouped as iOS would.
+- The success screen has no «أضف إلى التقويم» (would need expo-calendar).
+- Day only (the website's default); no dark mode.
+
 ## Decisions to confirm
 
 - Wishlist notices are toasts (the website's bottom status line has a «سجّل دخول» link inside; a toast can't hold a
@@ -158,11 +214,52 @@ Settings. Expo Go note: local notifications work in Expo Go on iOS; they show as
   asks again on the next booking only if never answered.
 - Reminders: shown also while the app is open (banner + sound).
 - Reminders: the switch row sits first in the group with «تواصل مع الصالون» and «خروج».
+- D7: the card price keeps its tight 26-pt line (the `text.body` line height) inside the `title` size, so the card's
+  fixed text height (CARD_BODY) doesn't grow; the cart line's price moved to `callout` (15/24).
+- D7: the cart's error «تواصل مع الصالون» is a plain button under the message (was an underlined inline link).
 
 ## iPhone test checklist
 
-(Written at the end.)
+In this order. ★ = needs the website's mobile API to be live (otherwise skip it and come back).
+
+1. **Launch and home:** the logo draws, الرئيسية as approved; tap a service card → احجز opens on «الحلاق» with that
+   service ticked.
+2. **احجز, signed out:** pick a service (tick + haptic), «التالي», a barber, «التالي»; days strip, times under «الظهر»
+   / «المساء», «ما لقيت وقت بناسبك؟» opens WhatsApp; back chevron keeps the choices; the progress bar fills from the
+   right; on «المراجعة» the red «سجّل الدخول للحجز».
+3. **Sign-in sheet:** opens full height with «دخول»; type in the number: the «دخول» button rides on the keyboard;
+   «نسيت كلمة المرور؟» opens WhatsApp; «أنشئ حساباً» switches to sign-up; the +970 / +972 control inside the number
+   field; errors under the fields in the new style; × closes back to the review with every choice kept.
+4. **المنتجات, product page, cart** (D4, approved): a quick look that nothing changed except the cart's fields (new
+   style, prefix control inside the number field) and the price lines.
+5. **Wishlist signed out:** heart a product (no sign-in, a toast the first time), close and reopen the app (still
+   hearted), حسابي shows it under «المفضلة».
+6. **حسابي signed out:** the seal, the line, «ادخل» green, «أنشئ حساباً» outlined, «نسيت كلمة المرور؟»; the credit.
+7. ★ **Sign in** (or sign up): back on the screen that asked; the hearts saved as a guest are still hearted (merged).
+8. ★ **حسابي signed in:** your name as the large title, the profile card, «مواعيدي», «المفضلة» (4 cards + «كل المفضلة»
+   when more), «بياناتي» sheet (save → the card updates), «كلمة المرور» sheet, «التذكير بالمواعيد» switch (first time:
+   iOS's prompt), «تواصل مع الصالون», the red «حذف الحساب» row alone, the credit. Pull to refresh.
+9. ★ **Book:** complete the flow → the green check draws itself, «تم تثبيت موعدك» (or «وصل طلب موعدك»), the reminder card
+   («ذكّرني» → iOS's prompt → «بنذكّرك قبل موعدك بنص ساعة.»); «تم» → الرئيسية; «مواعيدي» → حسابي with the booking on
+   top.
+10. ★ **Reminder fires:** book the earliest time about 35 minutes ahead and wait; «موعدك بعد نص ساعة» with the time,
+    barber and service; tap → حسابي (also with the app closed).
+11. ★ **Reminders follow the account:** move a booking from its card («ألغِ الموعد أو غيّر وقته» → a new time → red
+    «غيّر الموعد») and cancel one on the website, then open حسابي: the reminders move / disappear (check in a minute
+    or with a booking ~35 minutes away). Turn the switch off and on. In iOS Settings turn notifications off: the row
+    explains and opens Settings.
+12. ★ **Cancel sheet:** the times in the new style, the cancel buttons as red text.
+13. ★ **Order** from the cart (WhatsApp opens with the message), as before.
+14. ★ **«خروج»:** back to الرئيسية, حسابي signed out, no reminders left (none fires).
+15. ★ **Delete an account** (a test account): «حذف الحساب» → the sheet (red text «احذف حسابي نهائياً», «لا، أبقِ
+    حسابي») → «حُذف حسابك» → «تمام»; its reminders are gone.
 
 ## Left undone
 
-(Written at the end.)
+- Nothing in the five steps was skipped. Not verifiable here: everything marked ★ above and a notification firing
+  (no mobile API live, no iPhone).
+- «أضف إلى التقويم» on the booking success screen (brief D5): left out, it would add expo-calendar and a calendar
+  permission (see Decisions).
+- The website's «طلباتي» (orders) still has no app screen; it was not part of this pass.
+- Expo Go shows reminders as from Expo Go, with Expo Go's icon; a real build shows the app's.
+- `lib/format.ts` imports `SITE_URL` without using it: ported unchanged from the website, so left alone.

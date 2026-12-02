@@ -1,7 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 import { discountPct, formatPrice } from '../../lib/format';
-import { colors, font, radius, space } from '../../lib/theme';
-import { AppText } from '../AppText';
+import { colors, radius, space, text } from '../../lib/theme';
+import { Text } from '../ui/Text';
 
 /*
   The website's PriceTag. "stage": the card's price on its light stage, bold green, the ₪ smaller and lighter, the old
@@ -35,11 +35,22 @@ export function PriceTag({
   if (variant === 'stage') {
     return (
       <View style={styles.stage} accessible accessibilityLabel={spoken}>
-        <AppText style={styles.stageNow}>
-          {from && <AppText style={styles.shekel}>من </AppText>}
-          <AppText style={styles.shekel}>₪</AppText> {price}
-        </AppText>
-        {was && <AppText style={styles.stageWas}>{formatPrice(was)}</AppText>}
+        <Text variant="title" weight={700} tone="accent" tabular style={styles.stageNow}>
+          {from && (
+            <Text variant="caption" weight={500} tone="accent" style={styles.shekel}>
+              من{' '}
+            </Text>
+          )}
+          <Text variant="caption" weight={500} tone="accent" style={styles.shekel}>
+            ₪
+          </Text>{' '}
+          {price}
+        </Text>
+        {was && (
+          <Text variant="footnote" tone="muted" tabular style={styles.struck}>
+            {formatPrice(was)}
+          </Text>
+        )}
       </View>
     );
   }
@@ -47,8 +58,14 @@ export function PriceTag({
   if (variant === 'line') {
     return (
       <View style={styles.line} accessible accessibilityLabel={spoken}>
-        {was && <AppText style={styles.lineWas}>{formatPrice(was)}</AppText>}
-        <AppText style={[styles.linePrice, struck && styles.lineStruck]}>{formatPrice(price)}</AppText>
+        {was && (
+          <Text variant="caption" tone="muted" tabular style={styles.struck}>
+            {formatPrice(was)}
+          </Text>
+        )}
+        <Text variant="callout" weight={600} tabular tone={struck ? 'muted' : 'ink'} style={struck && styles.struck}>
+          {formatPrice(price)}
+        </Text>
       </View>
     );
   }
@@ -57,32 +74,34 @@ export function PriceTag({
     <View style={styles.tag} accessible accessibilityLabel={spoken}>
       {(was || off) && (
         <View style={styles.wasRow}>
-          {was && <AppText style={styles.was}>{formatPrice(was)}</AppText>}
+          {was && (
+            <Text variant="footnote" tone="muted" tabular style={styles.struck}>
+              {formatPrice(was)}
+            </Text>
+          )}
           {off && (
             <View style={styles.badge}>
-              <AppText style={styles.badgeText}>{`${from && !was ? 'حتى ' : ''}‎-${off}%`}</AppText>
+              <Text variant="caption" weight={600} style={styles.badgeText}>{`${from && !was ? 'حتى ' : ''}‎-${off}%`}</Text>
             </View>
           )}
         </View>
       )}
-      <AppText style={styles.price}>{`${from ? 'من ' : ''}${formatPrice(price)}`}</AppText>
+      <Text variant="title" tabular>
+        {`${from ? 'من ' : ''}${formatPrice(price)}`}
+      </Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   stage: { flexDirection: 'row', alignItems: 'baseline', gap: space[2], flexWrap: 'wrap' },
-  stageNow: { ...font(700), fontSize: 20, lineHeight: 24, color: colors.accentInk },
-  shekel: { ...font(500), fontSize: 12, color: colors.accentInk, opacity: 0.8 },
-  stageWas: { fontSize: 13, lineHeight: 18, color: colors.inkMuted, textDecorationLine: 'line-through' },
+  // The card's price keeps its tight line, so the card's text part (CARD_BODY) stays the same height.
+  stageNow: { lineHeight: text.body.lineHeight },
+  shekel: { opacity: 0.8 },
+  struck: { textDecorationLine: 'line-through' },
   tag: { gap: 2, alignItems: 'flex-start' },
   wasRow: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
-  was: { fontSize: 14, lineHeight: 20, color: colors.inkMuted, textDecorationLine: 'line-through' },
   badge: { backgroundColor: colors.ribbonNew, borderRadius: radius.pill, paddingHorizontal: space[2] },
-  badgeText: { ...font(600), fontSize: 12, lineHeight: 18, color: colors.onRibbon },
-  price: { ...font(600), fontSize: 22, lineHeight: 22 * 1.2, color: colors.ink },
+  badgeText: { color: colors.onRibbon },
   line: { gap: 2, alignItems: 'flex-end', minWidth: 64 },
-  lineWas: { fontSize: 12, lineHeight: 16, color: colors.inkMuted, textDecorationLine: 'line-through' },
-  linePrice: { ...font(600), fontSize: 15, lineHeight: 18, color: colors.ink },
-  lineStruck: { color: colors.inkMuted, textDecorationLine: 'line-through' },
 });

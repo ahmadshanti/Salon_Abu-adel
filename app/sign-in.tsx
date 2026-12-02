@@ -420,7 +420,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: ui.background },
   bar: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: space[3] },
   close: { width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' },
-  closeDisc: { width: 30, height: 30, borderRadius: radius.pill, backgroundColor: ui.fill, alignItems: 'center', justifyContent: 'center' },
+  closeDisc: { width: layout.closeDisc, height: layout.closeDisc, borderRadius: radius.pill, backgroundColor: ui.fill, alignItems: 'center', justifyContent: 'center' },
   scroll: { flex: 1 },
   page: { paddingBottom: layout.sectionGap },
   head: { gap: space[2], marginBottom: space[6] },

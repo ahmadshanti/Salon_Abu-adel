@@ -5,7 +5,7 @@ import { Linking, Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RESCHEDULE_MAX, dayChip, dayInWords, formatSlot, formatWhen, salonDay, type RescheduleDay } from '../../lib/bookings';
 import { cancelMyBooking, getRescheduleOptions, rescheduleMyBooking } from '../../lib/data';
-import { CANCEL_MESSAGES, GROUP_NO_MOVE, RESCHEDULE_MESSAGES as REFUSAL, type RescheduleRefusal } from '../../lib/queries';
+import { CANCEL_MESSAGES, RESCHEDULE_MESSAGES as REFUSAL, type RescheduleRefusal } from '../../lib/queries';
 import { colors, hairline, layout, radius, space, TOUCH, ui } from '../../lib/theme';
 import { whatsappUrl } from '../../lib/whatsapp';
 import { Button } from '../ui/Button';
@@ -450,7 +450,7 @@ const styles = StyleSheet.create({
   },
   title: { flex: 1 },
   close: { width: TOUCH, height: TOUCH, alignItems: 'flex-end', justifyContent: 'center' },
-  closeDisc: { width: 30, height: 30, borderRadius: radius.pill, backgroundColor: ui.fill, alignItems: 'center', justifyContent: 'center' },
+  closeDisc: { width: layout.closeDisc, height: layout.closeDisc, borderRadius: radius.pill, backgroundColor: ui.fill, alignItems: 'center', justifyContent: 'center' },
   body: { flex: 1 },
   part: { gap: space[4] },
   cancelPart: {

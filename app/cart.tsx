@@ -14,6 +14,7 @@ import { WhatsAppIcon } from '../components/icons';
 import { BottomBar } from '../components/ui/BottomBar';
 import { Button } from '../components/ui/Button';
 import { EmptyState } from '../components/ui/EmptyState';
+import { Notice } from '../components/ui/Notice';
 import { PressableScale } from '../components/ui/PressableScale';
 import { useScreenMargin } from '../components/ui/Screen';
 import { Text } from '../components/ui/Text';
@@ -25,7 +26,7 @@ import { haptics } from '../lib/haptics';
 import { PHONE_MESSAGES, phoneProblem } from '../lib/phone';
 import { useSession } from '../lib/session';
 import { colors, hairline, layout, radius, space, TOUCH, ui } from '../lib/theme';
-import { buildOrderMessage, whatsappChatUrl, whatsappUrl } from '../lib/whatsapp';
+import { buildOrderMessage, whatsappUrl } from '../lib/whatsapp';
 
 /*
   «سلة الطلب», the website's OrderSheet (src/components/cart/OrderSheet.tsx): the lines with their steppers, the total,
@@ -409,23 +410,7 @@ function OrderSheet({ prefill }: { prefill: Prefill }) {
         {changedNote && phase.kind !== 'error' && <Notice>{changedNote}</Notice>}
 
         {phase.kind === 'error' && (
-          <Notice>
-            {phase.message}
-            {phase.contact && (
-              <>
-                {' '}
-                <Text
-                  variant="callout"
-                  tone="accent"
-                  style={styles.link}
-                  onPress={() => Linking.openURL(whatsappChatUrl()).catch(() => {})}
-                  accessibilityRole="link"
-                >
-                  تواصل مع الصالون
-                </Text>
-              </>
-            )}
-          </Notice>
+          <Notice contact={phase.contact ? 'تواصل مع الصالون' : undefined}>{phase.message}</Notice>
         )}
 
         <Text variant="footnote" tone="muted" align="center">
@@ -528,20 +513,12 @@ function StepButton({ onPress, disabled, label, icon }: { onPress: () => void; d
 }
 
 /** A note to read before sending (a price changed, an error): a white card with an orange edge. */
-function Notice({ children }: { children: React.ReactNode }) {
-  return (
-    <View style={styles.notice} accessibilityRole="alert">
-      <Text variant="callout">{children}</Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: ui.background },
   head: { flexDirection: 'row', alignItems: 'center', paddingTop: space[4], paddingBottom: space[2] },
   headTitle: { flex: 1 },
   close: { width: TOUCH, height: TOUCH, alignItems: 'flex-end', justifyContent: 'center' },
-  closeDisc: { width: space[8], height: space[8], borderRadius: radius.pill, backgroundColor: ui.fill, alignItems: 'center', justifyContent: 'center' },
+  closeDisc: { width: layout.closeDisc, height: layout.closeDisc, borderRadius: radius.pill, backgroundColor: ui.fill, alignItems: 'center', justifyContent: 'center' },
   content: { gap: space[2], paddingTop: space[2] },
   empty: { flex: 1, justifyContent: 'center', paddingBottom: layout.sectionGap * 2 },
   done: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: space[3] },
@@ -572,15 +549,6 @@ const styles = StyleSheet.create({
   fields: { padding: layout.cardPadding, gap: space[4], marginBottom: space[2] },
   field: { gap: space[1] },
   textInput: { textAlign: 'right', writingDirection: 'rtl' },
-  notice: {
-    padding: layout.cardPadding,
-    borderRadius: radius.md,
-    borderWidth: hairline,
-    borderColor: colors.oud,
-    borderStartWidth: space[1],
-    backgroundColor: ui.card,
-  },
-  link: { textDecorationLine: 'underline' },
   total: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: space[2] },
   grow: { flex: 1 },
 });
