@@ -10,10 +10,20 @@ import { useScreenMargin } from './Screen';
 /*
   The main action of a screen, pinned at the bottom over the scroll: a blurred white bar with a hairline on top,
   clear of the home indicator (or sitting on the tab bar inside a tab). It rises with the keyboard, so the button
-  stays reachable while typing. Its height is reported through `onHeight`, for the scroll's bottom padding.
+  stays reachable while typing; with `keyboard="hide"` it goes down behind the keyboard instead (a form whose fields
+  the scroll brings up to the keyboard, which the bar would cover). Its height is reported through `onHeight`, for
+  the scroll's bottom padding.
 */
 
-export function BottomBar({ children, onHeight }: { children: ReactNode; onHeight?: (height: number) => void }) {
+export function BottomBar({
+  children,
+  onHeight,
+  keyboard = 'rise',
+}: {
+  children: ReactNode;
+  onHeight?: (height: number) => void;
+  keyboard?: 'rise' | 'hide';
+}) {
   const insets = useSafeAreaInsets();
   const margin = useScreenMargin();
   // Inside a tab the tab bar already keeps clear of the home indicator.
@@ -26,19 +36,31 @@ export function BottomBar({ children, onHeight }: { children: ReactNode; onHeigh
     const move = (to: number, e?: KeyboardEvent) =>
       (lift.value = withTiming(to, { duration: e?.duration || 250, easing: Easing.bezier(0.17, 0.59, 0.4, 0.77) }));
     const show = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', (e) =>
-      move(Math.max(0, e.endCoordinates.height - (tabBar ?? 0) - below), e),
+      move(keyboard === 'hide' ? -1 : Math.max(0, e.endCoordinates.height - (tabBar ?? 0) - below), e),
     );
     const hide = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', (e) => move(0, e));
     return () => {
       show.remove();
       hide.remove();
     };
-  }, [lift, tabBar, below]);
+  }, [lift, tabBar, below, keyboard]);
 
-  const raised = useAnimatedStyle(() => ({ transform: [{ translateY: -lift.value }] }));
+  const height = useSharedValue(0);
+  // rise: up by the keyboard's height; hide (lift -1): down by its own height, fading.
+  const raised = useAnimatedStyle(() =>
+    lift.value < 0
+      ? { opacity: 1 + lift.value, transform: [{ translateY: -lift.value * height.value }] }
+      : { opacity: 1, transform: [{ translateY: -lift.value }] },
+  );
 
   return (
-    <Animated.View style={[styles.bar, raised]} onLayout={(e) => onHeight?.(e.nativeEvent.layout.height)}>
+    <Animated.View
+      style={[styles.bar, raised]}
+      onLayout={(e) => {
+        height.value = e.nativeEvent.layout.height;
+        onHeight?.(e.nativeEvent.layout.height);
+      }}
+    >
       <BlurView tint="systemChromeMaterialLight" intensity={90} style={StyleSheet.absoluteFill} />
       <View style={styles.wash} />
       <View style={[styles.content, { paddingHorizontal: margin, paddingBottom: below + space[3] }]}>{children}</View>

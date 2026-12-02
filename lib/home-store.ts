@@ -105,6 +105,13 @@ export async function refreshHome() {
   await personal;
 }
 
+/** The catalog alone, fresh (المنتجات' pull to refresh); a failed read keeps what is shown. */
+export async function refreshCatalog() {
+  const catalog = await getCatalog();
+  set({ catalog: catalog ?? state.catalog ?? null });
+  if (catalog) save();
+}
+
 /**
  * The greeting's name and the booking card, fresh: the coming booking when signed in and there is one, else the next
  * free time. Without the services yet, the card waits (it stays a skeleton) rather than say there is no time.

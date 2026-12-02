@@ -1,39 +1,56 @@
-import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { ArrowRight } from 'lucide-react-native';
-import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AppText } from '../../components/AppText';
-import { Button } from '../../components/Button';
-import { SiteFooter } from '../../components/SiteFooter';
+import { Banknote, RefreshCcw, Store } from 'lucide-react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { RefreshControl, StyleSheet, useWindowDimensions, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { AddToOrderButton } from '../../components/cart/AddToOrderButton';
-import { CartButton } from '../../components/cart/CartButton';
-import { BrandMark } from '../../components/brand/BrandMark';
+import { ProductRail } from '../../components/home/ProductRail';
 import { BundleContents } from '../../components/products/BundleContents';
 import { PriceTag } from '../../components/products/PriceTag';
+import { ProductGallery } from '../../components/products/ProductGallery';
 import { VariantPicker } from '../../components/products/VariantPicker';
+import { WishlistHeart } from '../../components/products/WishlistHeart';
+import { BottomBar } from '../../components/ui/BottomBar';
+import { CartButton } from '../../components/ui/CartButton';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { NavBar, useCollapsingHeader } from '../../components/ui/LargeHeader';
+import { ListGroup, ListRow } from '../../components/ui/List';
+import { useScreenMargin } from '../../components/ui/Screen';
+import { Skeleton, SkeletonText } from '../../components/ui/Skeleton';
+import { Text } from '../../components/ui/Text';
 import { getProduct } from '../../lib/data';
 import { metaLine, productImageSrc } from '../../lib/format';
-import { initialVariant, type ProductDetail, type Variant } from '../../lib/queries';
+import { RAIL_MAX } from '../../lib/home-rails';
+import { useHome } from '../../lib/home-store';
+import { initialVariant, type ProductCard, type ProductDetail, type Variant } from '../../lib/queries';
 import { RETURNS, SALON } from '../../lib/salon';
-import { colors, font, radius, space, TOUCH, type } from '../../lib/theme';
+import { colors, layout, space, text, ui } from '../../lib/theme';
 
 /*
-  One product, the website's /p/[slug] (ProductView + ProductPurchase) for a phone: the large photo in its ring frame
-  with the colour seal in the corner, the name and the meta line, the description, a bundle's contents, the options,
-  the price of the chosen variant and «أضف للطلب» (the website's ProductPurchase). Out of stock: «نفدت الكمية»,
-  disabled, as on the website. The bar: back, and the cart with its count.
+  One product (design pass D4), the website's /p/[slug] (ProductView + ProductPurchase) for a phone:
+  - the bar: back, the product's name once its title has scrolled away, and the cart;
+  - the photo on its light stage (ProductGallery: dots when there are several, a tap opens it full screen) with the
+    heart in its corner; the name, the family or category and the size; «كمية محدودة» / «نفدت الكمية»;
+  - the description, a bundle's contents, the options (VariantPicker, the website's rules);
+  - a quiet grouped list: collected at the salon, paid on collection after WhatsApp, the exchange rule;
+  - «من نفس الرف»: the same category's other products, as on the website;
+  - the bottom bar: the chosen variant's price and «أضف للطلب» (success haptic; the cart's badge pops).
+  The card the shelf showed is in the catalog already, so the photo, name and price show at once while the rest
+  loads (skeletons below them). No footer.
 */
 
 type Load = { state: 'loading' } | { state: 'ready'; data: ProductDetail } | { state: 'missing' } | { state: 'error' };
 
 export default function ProductScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
-  const insets = useSafeAreaInsets();
+  const { catalog } = useHome();
+  const margin = useScreenMargin();
+  const { width } = useWindowDimensions();
+  const { scrollY, onScroll } = useCollapsingHeader();
   const [product, setProduct] = useState<Load>({ state: 'loading' });
   const [selected, setSelected] = useState<Variant | undefined>();
   const [refreshing, setRefreshing] = useState(false);
+  const [barHeight, setBarHeight] = useState(layout.button + space[6]);
 
   const load = useCallback(async () => {
     const p = await getProduct(slug);
@@ -56,150 +73,180 @@ export default function ProductScreen() {
     setRefreshing(false);
   }, [load]);
 
-  const back = () => (router.canGoBack() ? router.back() : router.replace('/products'));
+  const card = useMemo(() => catalog?.products.find((p) => p.slug === slug), [catalog, slug]);
+  const detail = product.state === 'ready' ? product.data : null;
+  const related = useMemo(() => {
+    const categoryId = detail?.category_id ?? card?.category_id;
+    if (!catalog || !categoryId) return null;
+    const items = catalog.products.filter((p) => p.category_id === categoryId && p.slug !== slug && p.stock_state !== 'out');
+    return { items: items.slice(0, RAIL_MAX), total: items.length };
+  }, [catalog, detail, card, slug]);
+
+  const stage = width - margin * 2;
+  const name = detail?.name_ar ?? card?.name_ar;
+  const id = detail?.id ?? card?.id;
+  const image = detail?.image_path ?? card?.image_path ?? null;
+  const out = selected ? selected.stock_state === 'out' : card?.stock_state === 'out';
+
+  if (product.state === 'missing' || (product.state === 'error' && !card)) {
+    return (
+      <View style={styles.root}>
+        <NavBar back trailing={<CartButton />} />
+        {product.state === 'missing' ? (
+          <EmptyState
+            title="المنتج غير موجود"
+            message="ربما لم يعد معروضاً. تصفّح باقي المنتجات."
+            action={{ title: 'كل المنتجات', onPress: () => router.navigate('/products') }}
+          />
+        ) : (
+          <EmptyState title="تعذّر تحميل المنتج الآن" message="تأكد من الاتصال وحاول مرة أخرى." action={{ title: 'أعد المحاولة', onPress: refresh }} />
+        )}
+      </View>
+    );
+  }
 
   return (
     <View style={styles.root}>
-      <View style={[styles.bar, { paddingTop: insets.top }]}>
-        <Pressable onPress={back} hitSlop={8} accessibilityRole="button" accessibilityLabel="رجوع" style={styles.backBtn}>
-          {/* RTL: back points right. */}
-          <ArrowRight size={24} color={colors.ink} />
-        </Pressable>
-        <CartButton />
-      </View>
-      <ScrollView
-        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom }]}
+      <NavBar title={name} scrollY={scrollY} back trailing={<CartButton />} />
+      <Animated.ScrollView
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        contentContainerStyle={{ paddingBottom: barHeight + layout.sectionGap }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.accent} />}
       >
-        {product.state === 'loading' && <ActivityIndicator color={colors.accent} style={styles.state} />}
-        {product.state === 'missing' && (
-          <View style={styles.state}>
-            <AppText style={[type.title, styles.center]}>المنتج غير موجود</AppText>
-            <AppText style={[type.body, styles.center, styles.muted]}>ربما لم يعد معروضاً. تصفّح باقي المنتجات.</AppText>
-            <Button variant="ghost" onPress={() => router.replace('/products')}>
-              كل المنتجات
-            </Button>
+        <View style={[styles.stack, { paddingHorizontal: margin }]}>
+          <ProductGallery
+            photos={image ? [productImageSrc(image, 'lg')!] : []}
+            width={stage}
+            label={name ? `${name} من ${SALON.name}` : SALON.name}
+            dim={out}
+            corner={id && name ? <WishlistHeart productId={id} name={name} size={22} /> : null}
+          />
+
+          <View style={styles.titles}>
+            {name ? (
+              <Text variant="title" weight={700} accessibilityRole="header">
+                {name}
+              </Text>
+            ) : (
+              <Skeleton width="70%" height={text.title.fontSize} />
+            )}
+            {detail || card ? (
+              <Text variant="callout" tone="muted">
+                {metaLine(
+                  (detail ?? card)!.family_ar,
+                  detail?.category?.name_ar ?? catalog?.categories.find((c) => c.id === card?.category_id)?.name_ar,
+                  (detail ?? card)!.volume_ml,
+                )}
+              </Text>
+            ) : (
+              <Skeleton width="40%" height={text.callout.fontSize} />
+            )}
+            {selected?.stock_state === 'low' && (
+              <Text variant="footnote" weight={500} style={styles.low}>
+                كمية محدودة
+              </Text>
+            )}
+          </View>
+
+          {detail && selected ? (
+            <Details product={detail} selected={selected} onSelect={setSelected} />
+          ) : product.state === 'error' ? (
+            <EmptyState title="تعذّر تحميل التفاصيل الآن" action={{ title: 'أعد المحاولة', onPress: refresh }} />
+          ) : (
+            <SkeletonText lines={3} variant="body" />
+          )}
+
+          <ListGroup icons>
+            <ListRow
+              title="الاستلام من الصالون"
+              subtitle={`${SALON.name}، ${SALON.city}`}
+              icon={<Store size={18} color={colors.accentInk} />}
+            />
+            <ListRow
+              title="الدفع عند الاستلام"
+              subtitle="تثبّت الطلب على واتساب، وتدفع لما تستلمه."
+              icon={<Banknote size={18} color={colors.accentInk} />}
+            />
+            <ListRow title="الاستبدال" subtitle={RETURNS.text} icon={<RefreshCcw size={18} color={colors.accentInk} />} />
+          </ListGroup>
+        </View>
+
+        {related && related.items.length > 0 && catalog && (
+          <View style={styles.related}>
+            <ProductRail
+              title="من نفس الرف"
+              rail={related}
+              categories={catalog.categories}
+              onAll={() => {
+                const cat = catalog.categories.find((c) => c.id === (detail?.category_id ?? card?.category_id))?.slug;
+                router.navigate({ pathname: '/products', params: cat ? { cat } : {} });
+              }}
+            />
           </View>
         )}
-        {product.state === 'error' && (
-          <View style={styles.state}>
-            <AppText style={[type.body, styles.center]}>تعذّر تحميل المنتج الآن. حاول مرة أخرى بعد قليل.</AppText>
-            <Button variant="ghost" onPress={load}>
-              أعد المحاولة
-            </Button>
-          </View>
-        )}
-        {product.state === 'ready' && selected && <ProductBody product={product.data} selected={selected} onSelect={setSelected} />}
-        {product.state !== 'loading' && (
-          <View style={styles.footer}>
-            <SiteFooter />
-          </View>
-        )}
-      </ScrollView>
+      </Animated.ScrollView>
+
+      <BottomBar onHeight={setBarHeight}>
+        <Purchase detail={detail} selected={selected} card={card} />
+      </BottomBar>
     </View>
   );
 }
 
-function ProductBody({ product, selected, onSelect }: { product: ProductDetail; selected: Variant; onSelect: (v: Variant) => void }) {
-  const src = productImageSrc(product.image_path, 'lg');
-  const out = selected.stock_state === 'out';
+/** The description, a bundle's contents and the options. */
+function Details({ product, selected, onSelect }: { product: ProductDetail; selected: Variant; onSelect: (v: Variant) => void }) {
   const hasOptions = product.options.length > 0 && product.variants.length > 1;
-
   return (
-    <View style={styles.body}>
-      {/* The photo frame: a 2px ring, the photo inside on the sunk ground, the colour seal at the corner. */}
-      <View style={styles.ring}>
-        <View style={styles.photo}>
-          {src ? (
-            <Image
-              source={src}
-              style={[StyleSheet.absoluteFill, out && styles.outPhoto]}
-              contentFit="cover"
-              transition={150}
-              accessibilityLabel={`${product.name_ar} من ${SALON.name}`}
-            />
-          ) : (
-            <View style={styles.empty}>
-              <BrandMark kind="seal" tone="mono" color={colors.lineStrong} width={96} />
-            </View>
-          )}
-          <View style={styles.seal} pointerEvents="none">
-            <BrandMark kind="seal" width={40} />
-          </View>
-        </View>
-      </View>
-
-      <View style={styles.titles}>
-        <AppText style={type.displayMd} accessibilityRole="header">
-          {product.name_ar}
-        </AppText>
-        <AppText style={[styles.meta, styles.muted]}>
-          {metaLine(product.family_ar, product.category?.name_ar, product.volume_ml)}
-        </AppText>
-      </View>
-
-      {product.description_ar ? <AppText style={type.body}>{product.description_ar}</AppText> : null}
-
+    <>
+      {product.description_ar ? <Text variant="body">{product.description_ar}</Text> : null}
       {product.bundle && <BundleContents lines={product.bundle} bundlePrice={selected.price_ils} />}
+      {hasOptions && <VariantPicker options={product.options} variants={product.variants} selected={selected} onSelect={onSelect} />}
+    </>
+  );
+}
 
-      {hasOptions && (
-        <VariantPicker options={product.options} variants={product.variants} selected={selected} onSelect={onSelect} />
-      )}
-
-      <View style={styles.purchase}>
-        <PriceTag price={selected.price_ils} compareAt={selected.compare_at_ils} />
-        {selected.stock_state === 'low' && <AppText style={styles.low}>كمية محدودة</AppText>}
+/** The bottom bar: the chosen variant's price and «أضف للطلب»; the shelf card's price until the product is in. */
+function Purchase({ detail, selected, card }: { detail: ProductDetail | null; selected: Variant | undefined; card: ProductCard | undefined }) {
+  return (
+    <>
+      <View style={styles.price}>
+        {selected ? (
+          <PriceTag price={selected.price_ils} compareAt={selected.compare_at_ils} />
+        ) : card ? (
+          <PriceTag price={card.price_ils} compareAt={card.compare_at_ils} from={card.price_varies} />
+        ) : (
+          <Skeleton width={72} height={text.title.fontSize} />
+        )}
+      </View>
+      {detail && selected ? (
         <AddToOrderButton
-          outOfStock={out}
+          outOfStock={selected.stock_state === 'out'}
           product={{
             id: selected.id,
-            slug: product.slug,
+            slug: detail.slug,
             sku: selected.sku,
-            name_ar: product.name_ar,
+            name_ar: detail.name_ar,
             variant_name_ar: selected.label_ar,
-            volume_ml: product.volume_ml,
+            volume_ml: detail.volume_ml,
             price_ils: selected.price_ils,
             compare_at_ils: selected.compare_at_ils,
-            image_path: product.image_path,
+            image_path: detail.image_path,
           }}
         />
-      </View>
-
-      <AppText style={[type.caption, styles.muted]}>
-        {`${out ? 'من' : 'متوفر في'} ${SALON.name}، ${SALON.city}. تثبّت الطلب على واتساب، وتستلمه من الصالون. ${RETURNS.text}`}
-      </AppText>
-    </View>
+      ) : (
+        <Skeleton width="auto" height={layout.button} round style={styles.buttonSkeleton} />
+      )}
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.ground },
-  bar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: space[2],
-    backgroundColor: colors.ground,
-  },
-  backBtn: { width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' },
-  content: { flexGrow: 1 },
-  body: { gap: space[6], paddingHorizontal: space[4], paddingTop: space[2], paddingBottom: space[12] },
-  ring: { padding: space[2], borderWidth: 2, borderColor: colors.lineStrong, borderRadius: radius.md },
-  photo: {
-    aspectRatio: 4 / 5,
-    borderRadius: radius.md - space[2],
-    overflow: 'hidden',
-    backgroundColor: colors.surfaceSunk,
-  },
-  outPhoto: { opacity: 0.45 },
-  empty: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
-  seal: { position: 'absolute', bottom: space[2], end: space[2] },
-  titles: { gap: space[1] },
-  meta: { fontSize: 16, lineHeight: 16 * 1.5 },
-  muted: { color: colors.inkMuted },
-  purchase: { gap: space[3], alignItems: 'flex-start' },
-  low: { ...font(500), fontSize: 14, lineHeight: 21, color: colors.oud },
-  state: { alignItems: 'center', gap: space[4], paddingHorizontal: space[4], paddingVertical: space[16] },
-  center: { textAlign: 'center' },
-  footer: { flexGrow: 1, justifyContent: 'flex-end' },
+  root: { flex: 1, backgroundColor: ui.background },
+  stack: { gap: layout.sectionGap - space[2], paddingTop: space[1] },
+  titles: { gap: space[1], marginTop: -space[2] },
+  low: { color: colors.oud },
+  related: { marginTop: layout.sectionGap },
+  price: { minWidth: space[24] },
+  buttonSkeleton: { flex: 1 },
 });

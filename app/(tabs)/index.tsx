@@ -185,7 +185,7 @@ export default function HomeScreen() {
                 title="خصومات"
                 rail={offersRail(catalog.products)}
                 categories={catalog.categories}
-                onAll={() => shop({ offers: '1', sort: 'sale' })}
+                onAll={() => shop({ offers: '1' })}
               />
             )}
           </Reveal>
@@ -193,7 +193,7 @@ export default function HomeScreen() {
         {stage >= 1 && catalog !== null && (
           <Reveal ready={!!catalog} order={4} skeleton={<ProductRailSkeleton title="وصل حديثاً" />}>
             {catalog && (
-              <ProductRail title="وصل حديثاً" rail={newRail(catalog.products)} categories={catalog.categories} onAll={() => shop({ sort: 'new' })} />
+              <ProductRail title="وصل حديثاً" rail={newRail(catalog.products)} categories={catalog.categories} onAll={() => shop({ new: '1' })} />
             )}
           </Reveal>
         )}

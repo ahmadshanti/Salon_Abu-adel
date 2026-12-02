@@ -1,190 +1,249 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { X } from 'lucide-react-native';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AppText } from '../../components/AppText';
-import { Button } from '../../components/Button';
-import { SiteFooter } from '../../components/SiteFooter';
-import { CartButton } from '../../components/cart/CartButton';
-import { CategoryChips, type Chip } from '../../components/products/CategoryChips';
-import { ProductCard } from '../../components/products/ProductCard';
-import { getCatalog } from '../../lib/data';
+import { Search } from 'lucide-react-native';
+import { memo, useCallback, useDeferredValue, useMemo, useState } from 'react';
+import { RefreshControl, StyleSheet, View } from 'react-native';
+import Animated, { Extrapolation, interpolate, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import { ProductCard, ProductCardSkeleton } from '../../components/products/ProductCard';
+import { ShelfBar, ShelfBarSkeleton, ShelfSheet } from '../../components/products/ShelfBar';
+import { CartButton } from '../../components/ui/CartButton';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { LargeTitle, NavBar, useCollapsingHeader } from '../../components/ui/LargeHeader';
+import { PressableScale } from '../../components/ui/PressableScale';
+import { useScreenMargin } from '../../components/ui/Screen';
+import { Skeleton } from '../../components/ui/Skeleton';
+import { Text } from '../../components/ui/Text';
 import { productCount } from '../../lib/format';
-import { categoryTiles, type Catalog, type ProductCard as Card } from '../../lib/queries';
-import { isSort, sortProducts, SORT_LABELS, type SortKey } from '../../lib/shelf';
-import { colors, radius, space, TOUCH, type } from '../../lib/theme';
+import { refreshCatalog, useHome } from '../../lib/home-store';
+import { categoryTiles, type ProductCard as Card } from '../../lib/queries';
+import { cleanQuery } from '../../lib/search';
+import { isPriceBand, isSort, NO_FILTERS, shelf, shelfSearchIndex, type ShelfFilters } from '../../lib/shelf';
+import { colors, hairline, layout, space, text, TOUCH, ui } from '../../lib/theme';
 
 /*
-  المنتجات, the website's /products and /c/[slug] pages for a phone: the title and the count, the categories strip
-  («الكل» first), then the shelf, two cards a row. A chip shows one category (its name and description as the title),
-  as the website's category page. Active products only, read live as a guest.
+  المنتجات (design pass D4), the website's /products and /c/[slug] for a phone:
+  - the title large at the top («المنتجات», or the chosen category with its description) and the count; it collapses
+    into the bar as the shelf scrolls. The bar: the search (its own screen, app/search.tsx) and the cart;
+  - the chips, sticky under the bar: the categories, then «ترتيب وفلترة» (the website's sorts, price bands and stock),
+    «خصومات» and «وصل حديثاً», and the search or campaign the shelf was opened with;
+  - the cards two a row (ProductCard: the heart, the round green add button).
+  The catalog is الرئيسية's (lib/home-store.ts: fetched at launch, saved on the phone), so the shelf is usually full at
+  its first frame; until it is, skeletons of the same shape. Pull to refresh reads it again. No footer.
 
-  الرئيسية's «الكل» buttons open this tab with the row's filter (the website's address: ?cat=, ?offers=1, ?sort=, and
-  the campaign's own page): the shelf then shows the same products in the same order, with the filter as a chip that
-  takes it off. The full filters, sorting and search come with the shelf's redesign (D4).
+  The filters live in the screen's address (?cat= ?q= ?offers=1 ?new=1 ?stock=1 ?price= ?sort= ?campaign=), as on the
+  website: الرئيسية's «الكل» and the search's «كل النتائج» open the shelf with theirs, and every chip writes there.
 */
 
-type Filter = { offers: boolean; sort: SortKey; campaign: string | null };
-const NO_FILTER: Filter = { offers: false, sort: 'default', campaign: null };
+type Params = { cat?: string; q?: string; offers?: string; new?: string; stock?: string; price?: string; sort?: string; campaign?: string };
 
-type Load = { state: 'loading' } | { state: 'ready'; data: Catalog } | { state: 'error' };
+function readFilters(p: Params): ShelfFilters {
+  return {
+    q: cleanQuery(p.q),
+    offers: p.offers === '1',
+    fresh: p.new === '1',
+    stock: p.stock === '1',
+    price: isPriceBand(p.price) ? p.price : null,
+    sort: isSort(p.sort) ? p.sort : 'default',
+    campaign: p.campaign || null,
+  };
+}
+
+/** A change, written into the address (undefined takes a parameter off). */
+function writeFilters(patch: Partial<ShelfFilters>) {
+  const out: Record<string, string | undefined> = {};
+  if ('q' in patch) out.q = cleanQuery(patch.q) || undefined;
+  if ('offers' in patch) out.offers = patch.offers ? '1' : undefined;
+  if ('fresh' in patch) out.new = patch.fresh ? '1' : undefined;
+  if ('stock' in patch) out.stock = patch.stock ? '1' : undefined;
+  if ('price' in patch) out.price = patch.price ?? undefined;
+  if ('sort' in patch) out.sort = patch.sort && patch.sort !== 'default' ? patch.sort : undefined;
+  if ('campaign' in patch) out.campaign = patch.campaign ?? undefined;
+  router.setParams(out);
+}
+
+type Row = { key: 'title' } | { key: 'bar' } | { key: string; pair: (Card | null)[] } | { key: 'state' };
+
+const SKELETON_ROWS = 3;
 
 export default function ProductsScreen() {
-  const insets = useSafeAreaInsets();
-  const [catalog, setCatalog] = useState<Load>({ state: 'loading' });
-  const [chosen, setChosen] = useState<string | null>(null);
+  const { catalog } = useHome();
+  const params = useLocalSearchParams<Params>();
+  const margin = useScreenMargin();
+  const { scrollY, onScroll } = useCollapsingHeader();
   const [refreshing, setRefreshing] = useState(false);
-  const params = useLocalSearchParams<{ cat?: string; offers?: string; sort?: string; campaign?: string }>();
-  const [filter, setFilter] = useState<Filter>(NO_FILTER);
+  const [sheet, setSheet] = useState(false);
+  const titleBottom = useSharedValue(Number.MAX_SAFE_INTEGER);
 
-  const load = useCallback(async () => {
-    const c = await getCatalog();
-    setCatalog(c ? { state: 'ready', data: c } : { state: 'error' });
-  }, []);
-
-  useEffect(() => {
-    load();
-  }, [load]);
+  const { q, offers, new: fresh, stock, price, sort, campaign } = params;
+  const filters = useMemo(
+    () => readFilters({ q, offers, new: fresh, stock, price, sort, campaign }),
+    [q, offers, fresh, stock, price, sort, campaign],
+  );
+  const tiles = useMemo(() => (catalog ? categoryTiles(catalog) : []), [catalog]);
+  const category = (params.cat && tiles.find((t) => t.slug === params.cat)) || null;
+  const index = useMemo(() => (catalog ? shelfSearchIndex(catalog.products, catalog.categories) : null), [catalog]);
+  // The chips answer a tap at once; the cards follow a moment later (React may spread their drawing over frames).
+  const shown = useDeferredValue(filters);
+  const shownCategory = useDeferredValue(category?.id ?? null);
+  const products = useMemo(
+    () => (catalog ? shelf(catalog.products, index, shown, shownCategory) : []),
+    [catalog, index, shown, shownCategory],
+  );
+  const campaignName = (filters.campaign && catalog?.campaigns.find((c) => c.slug === filters.campaign)?.name_ar) || null;
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
-    await load();
+    await refreshCatalog();
     setRefreshing(false);
-  }, [load]);
+  }, []);
 
-  const tiles = useMemo(() => (catalog.state === 'ready' ? categoryTiles(catalog.data) : []), [catalog]);
-
-  // A «الكل» from الرئيسية: the category (by slug, once the catalog is in) and the row's filter.
-  useEffect(() => {
-    if (params.cat === undefined || tiles.length === 0) return;
-    setChosen(params.cat ? (tiles.find((t) => t.slug === params.cat)?.id ?? null) : null);
-  }, [params.cat, tiles]);
-  useEffect(() => {
-    setFilter({ offers: params.offers === '1', sort: isSort(params.sort) ? params.sort : 'default', campaign: params.campaign || null });
-  }, [params.offers, params.sort, params.campaign]);
-  const clearFilter = () => {
-    setFilter(NO_FILTER);
-    router.setParams({ offers: undefined, sort: undefined, campaign: undefined, cat: undefined });
+  const choose = (id: string | null) => router.setParams({ cat: id ? tiles.find((t) => t.id === id)?.slug : undefined });
+  const clearAll = () => {
+    router.setParams({ cat: undefined });
+    writeFilters(NO_FILTERS);
   };
-  const campaignName =
-    filter.campaign && catalog.state === 'ready' ? catalog.data.campaigns.find((c) => c.slug === filter.campaign)?.name_ar : undefined;
-  const filterLabel = filter.campaign
-    ? (campaignName ?? 'العرض')
-    : filter.offers
-      ? 'خصومات'
-      : filter.sort !== 'default'
-        ? SORT_LABELS[filter.sort]
-        : null;
-  const chips: Chip[] = useMemo(
-    () =>
-      catalog.state === 'ready'
-        ? [{ id: null, label: 'الكل', count: catalog.data.products.length }, ...tiles.map((t) => ({ id: t.id, label: t.name_ar, count: t.count }))]
-        : [],
-    [catalog, tiles],
-  );
-  const category = tiles.find((t) => t.id === chosen);
-  const products: Card[] =
-    catalog.state === 'ready'
-      ? sortProducts(
-          catalog.data.products.filter(
-            (p) =>
-              (!chosen || p.category_id === chosen) &&
-              (!filter.offers || p.discount_pct != null) &&
-              (!filter.campaign || p.campaign?.slug === filter.campaign),
-          ),
-          filter.campaign ? 'sale' : filter.sort,
-        )
-      : [];
 
-  const header = (
-    <View style={[styles.header, { paddingTop: insets.top + space[2] }]}>
-      <View style={styles.bar}>
-        <CartButton />
-      </View>
-      <View style={styles.titles}>
-        <AppText style={type.displayLg} accessibilityRole="header">
-          {category?.name_ar ?? 'كل المنتجات'}
-        </AppText>
-        {category?.description_ar ? <AppText style={[type.body, styles.muted]}>{category.description_ar}</AppText> : null}
-        {catalog.state === 'ready' && <AppText style={[type.label, styles.muted]}>{productCount(products.length)}</AppText>}
-      </View>
-      {chips.length > 1 && <CategoryChips chips={chips} chosen={chosen} onChoose={setChosen} />}
-      {filterLabel && (
-        <Pressable
-          onPress={clearFilter}
-          accessibilityRole="button"
-          accessibilityLabel={`${filterLabel}، أزل الفلتر`}
-          style={({ pressed }) => [styles.filter, pressed && styles.filterPressed]}
-        >
-          <AppText style={[type.label, styles.filterText]}>{filterLabel}</AppText>
-          <X size={16} color={colors.accentInk} strokeWidth={2.25} />
-        </Pressable>
-      )}
-    </View>
-  );
+  const rows: Row[] = useMemo(() => {
+    const head: Row[] = [{ key: 'title' }, { key: 'bar' }];
+    if (catalog === undefined) {
+      return [...head, ...Array.from({ length: SKELETON_ROWS }, (_, i) => ({ key: `skeleton-${i}`, pair: [null, null] }))];
+    }
+    if (!catalog || products.length === 0) return [...head, { key: 'state' }];
+    const pairs: Row[] = [];
+    for (let i = 0; i < products.length; i += 2) pairs.push({ key: products[i].id, pair: products.slice(i, i + 2) });
+    return [...head, ...pairs];
+  }, [catalog, products]);
+
+  // The hairline under the sticky chips, once the title has scrolled under the bar.
+  const stuck = useAnimatedStyle(() => ({
+    opacity: interpolate(scrollY.value - titleBottom.value, [-8, 0], [0, 1], Extrapolation.CLAMP),
+  }));
+
+  const title = category?.name_ar ?? 'المنتجات';
+
+  const renderRow = ({ item }: { item: Row }) => {
+    if (item.key === 'title') {
+      return (
+        <View onLayout={(e) => (titleBottom.value = e.nativeEvent.layout.height)}>
+          <LargeTitle
+            title={title}
+            scrollY={scrollY}
+            subtitle={
+              <View style={styles.subtitle}>
+                {category?.description_ar ? (
+                  <Text variant="callout" tone="muted">
+                    {category.description_ar}
+                  </Text>
+                ) : null}
+                {catalog ? (
+                  <Text variant="footnote" tone="muted" weight={500}>
+                    {productCount(products.length)}
+                  </Text>
+                ) : catalog === undefined ? (
+                  <Skeleton width={72} height={text.footnote.fontSize} />
+                ) : null}
+              </View>
+            }
+          />
+        </View>
+      );
+    }
+    if (item.key === 'bar') {
+      return (
+        <View>
+          {catalog ? (
+            <ShelfBar
+              categories={tiles}
+              total={catalog.products.length}
+              chosen={category?.id ?? null}
+              onChoose={choose}
+              campaignName={campaignName}
+              onOpenSheet={() => setSheet(true)}
+              filters={filters}
+              onChange={writeFilters}
+            />
+          ) : catalog === undefined ? (
+            <ShelfBarSkeleton />
+          ) : null}
+          <Animated.View style={[styles.hairline, stuck]} />
+        </View>
+      );
+    }
+    if (item.key === 'state') {
+      return catalog === null ? (
+        <EmptyState title="تعذّر تحميل المنتجات الآن" message="تأكد من الاتصال وحاول مرة أخرى." action={{ title: 'أعد المحاولة', onPress: refresh }} />
+      ) : (
+        <EmptyState
+          title="ما في منتجات بهالاختيار"
+          message="جرّب قسماً آخر أو أزل بعض الفلاتر."
+          action={{ title: 'اعرض كل المنتجات', onPress: clearAll }}
+        />
+      );
+    }
+    if (!('pair' in item)) return null;
+    return <PairRow pair={item.pair} margin={margin} />;
+  };
 
   return (
-    <FlatList
-      style={styles.root}
-      contentContainerStyle={styles.content}
-      data={products}
-      keyExtractor={(p) => p.id}
-      numColumns={2}
-      columnWrapperStyle={styles.row}
-      renderItem={({ item }) => (
-        <View style={styles.cell}>
-          <ProductCard product={item} />
-        </View>
-      )}
-      ListHeaderComponent={header}
-      ListEmptyComponent={
-        catalog.state === 'loading' ? (
-          <ActivityIndicator color={colors.accent} style={styles.state} />
-        ) : catalog.state === 'error' ? (
-          <View style={styles.state}>
-            <AppText style={[type.body, styles.center]}>تعذّر تحميل المنتجات الآن. حاول مرة أخرى بعد قليل.</AppText>
-            <Button variant="ghost" onPress={load}>
-              أعد المحاولة
-            </Button>
-          </View>
-        ) : (
-          <AppText style={[type.body, styles.center, styles.state]}>لا توجد منتجات حالياً.</AppText>
-        )
-      }
-      ListFooterComponent={<View style={styles.footer}><SiteFooter /></View>}
-      ListFooterComponentStyle={styles.footerWrap}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.accent} />}
-    />
+    <View style={styles.root}>
+      <NavBar
+        title={title}
+        scrollY={scrollY}
+        trailing={
+          <>
+            <PressableScale
+              onPress={() => router.push('/search')}
+              haptic="light"
+              accessibilityRole="button"
+              accessibilityLabel="ابحث عن منتج"
+              style={styles.icon}
+            >
+              <Search size={22} color={colors.accentInk} strokeWidth={2.25} />
+            </PressableScale>
+            <CartButton />
+          </>
+        }
+      />
+      <Animated.FlatList
+        data={rows}
+        keyExtractor={(r) => r.key}
+        renderItem={renderRow}
+        stickyHeaderIndices={[1]}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        keyboardDismissMode="on-drag"
+        initialNumToRender={4}
+        maxToRenderPerBatch={2}
+        windowSize={5}
+        contentContainerStyle={styles.content}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.accent} />}
+      />
+      <ShelfSheet visible={sheet} onClose={() => setSheet(false)} filters={filters} onChange={writeFilters} count={products.length} />
+    </View>
   );
 }
 
+/** Two cards side by side (skeletons while the catalog loads); the same pair isn't drawn again. */
+const PairRow = memo(function PairRow({ pair, margin }: { pair: (Card | null)[]; margin: number }) {
+  return (
+    <View style={[styles.row, { paddingHorizontal: margin }]}>
+      {[0, 1].map((i) => {
+        const p = pair[i];
+        return (
+          <View key={i} style={styles.cell}>
+            {p ? <ProductCard product={p} /> : pair.length === 2 ? <ProductCardSkeleton /> : null}
+          </View>
+        );
+      })}
+    </View>
+  );
+}, (a, b) => a.margin === b.margin && a.pair.length === b.pair.length && a.pair.every((p, i) => p === b.pair[i]));
+
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.ground },
-  content: { flexGrow: 1 },
-  header: { gap: space[4], paddingBottom: space[6] },
-  // The cart at the inline end (the left in Arabic), where the website's header has its bottle.
-  bar: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: space[2] },
-  titles: { gap: space[1], paddingHorizontal: space[4] },
-  muted: { color: colors.inkMuted },
-  // The website's shelf on a phone: two columns, 16px between them, 32px between rows.
-  row: { gap: space[4], paddingHorizontal: space[4], marginBottom: space[8] },
-  cell: { flex: 1 / 2 },
-  state: { alignItems: 'center', gap: space[4], paddingHorizontal: space[4], paddingVertical: space[16] },
-  center: { textAlign: 'center' },
-  filter: {
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space[2],
-    minHeight: TOUCH,
-    marginHorizontal: space[4],
-    paddingHorizontal: space[4],
-    borderRadius: radius.pill,
-    backgroundColor: colors.accentWash,
-  },
-  filterPressed: { opacity: 0.8 },
-  filterText: { color: colors.accentInk },
-  footerWrap: { flexGrow: 1, justifyContent: 'flex-end' },
-  footer: { marginTop: space[8] },
+  root: { flex: 1, backgroundColor: ui.background },
+  content: { paddingBottom: layout.sectionGap },
+  icon: { width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' },
+  subtitle: { gap: space[1] },
+  hairline: { height: hairline, backgroundColor: ui.separator },
+  row: { flexDirection: 'row', gap: layout.cardGap, marginTop: layout.cardGap },
+  cell: { flex: 1 },
 });

@@ -13,6 +13,7 @@ import { useCallback, useState } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { LaunchOverlay } from '../components/brand/LaunchOverlay';
 import { prefetchHome } from '../lib/home-store';
+import { startWishlist } from '../lib/wishlist-store';
 import { ToastHost } from '../components/ui/Toast';
 import { colors } from '../lib/theme';
 
@@ -24,6 +25,7 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 // الرئيسية's data starts loading now, while the logo draws: the saved copy from the phone, then the network (network
 // and storage only, nothing rendered), so the home is ready when it shows (lib/home-store.ts).
 prefetchHome();
+startWishlist();
 
 /*
   Customer app: every screen can be browsed signed out. Only the booking confirmation and the signed-in part of
@@ -55,6 +57,8 @@ export default function RootLayout() {
           <Stack.Screen name="cart" options={{ presentation: 'modal', contentStyle: { backgroundColor: colors.surface } }} />
           {/* «دخول» / «حساب جديد»: over the screen that asked, which keeps its state (booking's choice). */}
           <Stack.Screen name="sign-in" options={{ presentation: 'modal' }} />
+          {/* The products search: over the screen it was opened from, fading in with the keyboard up. */}
+          <Stack.Screen name="search" options={{ animation: 'fade', contentStyle: { backgroundColor: colors.surface } }} />
           {/* Development only: the design pass's component gallery (a long press on the حسابي tab). */}
           <Stack.Screen name="gallery" />
         </Stack>

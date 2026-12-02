@@ -1,15 +1,17 @@
+import { Plus } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Pressable, StyleSheet } from 'react-native';
+import { AccessibilityInfo, StyleSheet, View } from 'react-native';
 import { cartStore, type CartLine } from '../../lib/cart-store';
-import { colors, radius, space, TOUCH } from '../../lib/theme';
-import { Button } from '../Button';
-import { CartPlusIcon, CheckIcon } from '../icons';
+import { colors, layout, radius, TOUCH } from '../../lib/theme';
+import { CheckIcon } from '../icons';
+import { Button } from '../ui/Button';
+import { PressableScale } from '../ui/PressableScale';
 
 /*
-  The website's AddToOrderButton: «أضف للطلب» → «أُضيف للطلب» for 1.5 s. The same action name through the whole flow
-  (brand book: «أضف للطلب» → «أُضيف للطلب» → «أرسل الطلب على واتساب»). variant "icon": the card's small dark square
-  (a cart with +), the same words for screen readers, a check while added. Out of stock: disabled «نفدت الكمية».
-  The website's fly-to-cart arc has no header bottle to fly to in the app, so it is left out.
+  «أضف للطلب» → «أُضيف للطلب» for 1.5 s, the website's AddToOrderButton and the same names through the whole flow
+  (brand book: «أضف للطلب» → «أُضيف للطلب» → «أرسل الطلب على واتساب»). Adding plays the success haptic; the cart's
+  badge in the bar pops (CartButton). variant "round": the card's round green button (a plus, a check while added),
+  the same words for screen readers. Out of stock: disabled «نفدت الكمية». What it adds is unchanged (cartStore.add).
 */
 export function AddToOrderButton({
   product,
@@ -18,7 +20,7 @@ export function AddToOrderButton({
 }: {
   product: Omit<CartLine, 'qty'>;
   outOfStock?: boolean;
-  variant?: 'text' | 'icon';
+  variant?: 'text' | 'round';
 }) {
   const [added, setAdded] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -32,56 +34,49 @@ export function AddToOrderButton({
     timer.current = setTimeout(() => setAdded(false), 1500);
   }
 
-  if (variant === 'icon') {
+  if (variant === 'round') {
     return (
-      <Pressable
+      <PressableScale
         onPress={add}
         disabled={outOfStock}
-        hitSlop={(TOUCH - 40) / 2}
+        haptic="success"
+        scaleTo={0.9}
+        hitSlop={(TOUCH - ROUND) / 2}
         accessibilityRole="button"
         accessibilityLabel={outOfStock ? 'نفدت الكمية' : added ? 'أُضيف للطلب' : 'أضف للطلب'}
         accessibilityState={{ disabled: !!outOfStock }}
-        style={({ pressed }) => [
-          styles.square,
-          (added || pressed) && styles.squareOn,
-          pressed && styles.squarePressed,
-          outOfStock && styles.squareDisabled,
-        ]}
+        style={[roundButton.disc, outOfStock && roundButton.off]}
       >
-        {added ? <CheckIcon size={20} color={colors.onAccent} /> : <CartPlusIcon size={20} color={colors.ground} />}
-      </Pressable>
+        {added ? <CheckIcon size={20} color={colors.onAccent} /> : <Plus size={20} color={colors.onAccent} strokeWidth={2.5} />}
+      </PressableScale>
     );
   }
 
-  if (outOfStock) {
-    return (
-      <Button variant="primary" disabled onPress={() => {}}>
-        نفدت الكمية
-      </Button>
-    );
-  }
-  return (
-    <Button variant="primary" onPress={add}>
-      {added ? 'أُضيف للطلب' : 'أضف للطلب'}
-    </Button>
-  );
+  if (outOfStock) return <Button title="نفدت الكمية" disabled onPress={() => undefined} style={styles.grow} />;
+  return <Button title={added ? 'أُضيف للطلب' : 'أضف للطلب'} haptic="success" onPress={add} style={styles.grow} />;
 }
 
-/** The card's square (components.css .ad-cart-btn): 40px, --ink with a --ground icon, a 44px touch area. */
-export const cartSquare = StyleSheet.create({
-  square: {
-    width: 40,
-    height: 40,
-    borderRadius: radius.md - space[1],
-    backgroundColor: colors.ink,
+/** The round button's size: a 36pt disc with a 44pt touch area. */
+const ROUND = layout.compact;
+
+/** The card's round green button, also for a product with options (it opens the page) and for one out of stock. */
+export const roundButton = StyleSheet.create({
+  disc: {
+    width: ROUND,
+    height: ROUND,
+    borderRadius: radius.pill,
+    backgroundColor: colors.accent,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  off: { opacity: 0.35 },
 });
 
+/** A round button that isn't one (out of stock, no variant to add): the same disc, dimmed, for the layout. */
+export function RoundPlaceholder() {
+  return <View style={[roundButton.disc, roundButton.off]} />;
+}
+
 const styles = StyleSheet.create({
-  square: cartSquare.square,
-  squareOn: { backgroundColor: colors.accent },
-  squarePressed: { transform: [{ scale: 0.94 }] },
-  squareDisabled: { opacity: 0.35, backgroundColor: colors.ink },
+  grow: { flex: 1 },
 });

@@ -1,28 +1,34 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
+import { Plus } from 'lucide-react-native';
 import { memo } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { joinAnd, productImageSrc, ribbonOf } from '../../lib/format';
 import type { ProductCard as Card } from '../../lib/queries';
-import { colors, font, radius, space, stageMultiply, TOUCH } from '../../lib/theme';
-import { AppText } from '../AppText';
+import { colors, layout, radius, space, stageMultiply, TOUCH } from '../../lib/theme';
 import { BrandMark } from '../brand/BrandMark';
-import { AddToOrderButton, cartSquare } from '../cart/AddToOrderButton';
-import { CartPlusIcon } from '../icons';
+import { AddToOrderButton, roundButton } from '../cart/AddToOrderButton';
+import { PressableScale } from '../ui/PressableScale';
+import { Skeleton } from '../ui/Skeleton';
+import { Text } from '../ui/Text';
 import { PriceTag } from './PriceTag';
+import { WishlistHeart } from './WishlistHeart';
 
 /*
-  The product card, the website's SealStage (size "md", ../Adli/CLAUDE.md and docs/design-system/components/SealStage):
-  one surface in `stage`, radius md, no rings, no seal, no divider. In order:
-  - the photo: 4:5, the product at about 80% (contained), blended into the stage (lib/theme stageMultiply) so a white
-    photo ground disappears; out of stock dims the photo only (0.45). The ribbon across the top right corner:
-    «‎-X%» in `sale` or «جديد» in `ribbonNew`, white text, the discount wins;
+  The product card (the website's SealStage, size "md"), one surface in `stage` with rounded corners, the same on the
+  shelf and in الرئيسية's rows:
+  - the photo: 4:5, the product at about 80% (contained) and blended into the stage (stageMultiply) so a white photo
+    ground disappears; out of stock dims the photo only. The ribbon across the top corner at the start: «‎-X%» or
+    «جديد» (the discount wins). The heart at the other top corner (WishlistHeart);
   - the price (bold green, ₪ smaller, the old price struck beside it), the name (two lines at most);
-  - at the bottom the size («100 مل») and the small dark square «أضف للطلب» (AddToOrderButton variant="icon"): it
-    adds the product's one variant to the cart; a product with options says «اختر …» and opens its page (the choice
-    is made there); out of stock: disabled «نفدت الكمية».
-  The small photo (.sm.webp) in lists. A tap on the card opens the product page in the app.
+  - at the bottom the size («100 مل») and the round green add button: it adds the product's one variant; a product
+    with options opens its page (the choice is made there); out of stock: dimmed, «نفدت الكمية».
+  Its text part has a fixed height (CARD_BODY), so cards side by side and their skeletons are the same height.
 */
+
+/** The text under the photo: the price, two lines of name, the size and the round button. */
+export const CARD_BODY = 140;
+
 export const ProductCard = memo(function ProductCard({ product }: { product: Card }) {
   const out = product.stock_state === 'out';
   const src = productImageSrc(product.image_path, 'sm');
@@ -31,7 +37,7 @@ export const ProductCard = memo(function ProductCard({ product }: { product: Car
   const open = () => router.push({ pathname: '/product/[slug]', params: { slug: product.slug } });
 
   return (
-    <Pressable onPress={open} style={({ pressed }) => [styles.card, pressed && styles.pressed]} accessibilityRole="link">
+    <PressableScale onPress={open} scaleTo={0.98} style={styles.card} accessibilityRole="link" accessibilityLabel={product.name_ar}>
       <View style={styles.photo}>
         <View style={[styles.frame, src && styles.frameWhite]}>
           {src ? (
@@ -54,9 +60,14 @@ export const ProductCard = memo(function ProductCard({ product }: { product: Car
         </View>
         {ribbon && (
           <View pointerEvents="none" style={[styles.ribbon, ribbon.kind === 'new' && styles.ribbonNew]}>
-            <AppText style={styles.ribbonText}>{ribbon.text}</AppText>
+            <Text variant="caption" weight={600} align="center" style={styles.ribbonText}>
+              {ribbon.text}
+            </Text>
           </View>
         )}
+        <View style={styles.heart}>
+          <WishlistHeart productId={product.id} name={product.name_ar} />
+        </View>
       </View>
 
       <View style={styles.body}>
@@ -67,14 +78,16 @@ export const ProductCard = memo(function ProductCard({ product }: { product: Car
           compareAt={product.compare_at_ils}
           pct={product.discount_pct}
         />
-        <AppText style={styles.name} numberOfLines={2}>
+        <Text variant="callout" weight={600} numberOfLines={2}>
           {product.name_ar}
-        </AppText>
+        </Text>
         <View style={styles.foot}>
-          <AppText style={styles.size}>{product.volume_ml ? `${product.volume_ml} مل` : ''}</AppText>
+          <Text variant="footnote" tone="muted">
+            {out ? 'نفدت الكمية' : product.volume_ml ? `${product.volume_ml} مل` : ''}
+          </Text>
           {v ? (
             <AddToOrderButton
-              variant="icon"
+              variant="round"
               outOfStock={out}
               product={{
                 id: v.id,
@@ -88,47 +101,60 @@ export const ProductCard = memo(function ProductCard({ product }: { product: Car
                 image_path: product.image_path,
               }}
             />
-          ) : out ? (
-            <View
-              accessible
-              accessibilityRole="button"
-              accessibilityLabel="نفدت الكمية"
-              accessibilityState={{ disabled: true }}
-              style={[cartSquare.square, styles.cartDisabled]}
-            >
-              <CartPlusIcon size={20} color={colors.ground} />
-            </View>
           ) : (
             // Options (size, colour) are chosen on the product's page.
-            <Pressable
+            <PressableScale
               onPress={open}
-              hitSlop={(TOUCH - 40) / 2}
+              disabled={out}
+              haptic="light"
+              scaleTo={0.9}
+              hitSlop={(TOUCH - layout.compact) / 2}
               accessibilityRole="link"
-              accessibilityLabel={`اختر ${joinAnd(product.option_names)}`}
-              style={({ pressed }) => [cartSquare.square, pressed && styles.cartPressed]}
+              accessibilityLabel={out ? 'نفدت الكمية' : `اختر ${joinAnd(product.option_names)}`}
+              accessibilityState={{ disabled: out }}
+              style={[roundButton.disc, out && roundButton.off]}
             >
-              <CartPlusIcon size={20} color={colors.ground} />
-            </Pressable>
+              <Plus size={20} color={colors.onAccent} strokeWidth={2.5} />
+            </PressableScale>
           )}
         </View>
       </View>
-    </Pressable>
+    </PressableScale>
   );
 });
 
+/** A card loading: the same stage, photo and text part. */
+export function ProductCardSkeleton() {
+  return (
+    <View style={styles.card}>
+      <View style={[styles.photo, styles.photoEmpty]}>
+        <BrandMark kind="seal" tone="mono" color={colors.line} width={56} />
+      </View>
+      <View style={styles.body}>
+        <Skeleton width="45%" height={18} />
+        <Skeleton width="90%" height={14} />
+        <Skeleton width="60%" height={14} />
+        <View style={styles.foot}>
+          <Skeleton width={48} height={12} />
+          <Skeleton width={layout.compact} height={layout.compact} round />
+        </View>
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   card: { flex: 1, backgroundColor: colors.stage, borderRadius: radius.md, overflow: 'hidden' },
-  pressed: { opacity: 0.92 },
   photo: { aspectRatio: 4 / 5 },
   // The product's own 4:5 box inside the photo (the website's 80% frame, contained): 10% from each side, 12% from
   // the top, 8% from the bottom, so the overlay covers the photo exactly.
   frame: { position: 'absolute', top: '12%', bottom: '8%', start: '10%', end: '10%' },
-  // A photo that is not 4:5 leaves margins in the frame: white under the overlay, they come out exactly `stage`, as the
-  // website's multiply leaves the stage untouched there.
+  // A photo that is not 4:5 leaves margins in the frame: white under the overlay, they come out exactly `stage`.
   frameWhite: { backgroundColor: colors.ground },
   outPhoto: { opacity: 0.45 },
   multiply: { backgroundColor: stageMultiply.color, opacity: stageMultiply.opacity },
   empty: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
+  photoEmpty: { alignItems: 'center', justifyContent: 'center' },
   ribbon: {
     position: 'absolute',
     top: 14,
@@ -139,18 +165,14 @@ const styles = StyleSheet.create({
     transform: [{ rotate: '45deg' }],
   },
   ribbonNew: { backgroundColor: colors.ribbonNew },
-  ribbonText: { ...font(600), fontSize: 12, lineHeight: 12 * 1.4, color: colors.onRibbon, textAlign: 'center' },
-  body: { flex: 1, gap: space[1], paddingHorizontal: space[3], paddingBottom: space[3] },
-  name: { ...font(600), fontSize: 16, lineHeight: 16 * 1.45 },
+  ribbonText: { color: colors.onRibbon, lineHeight: 16 },
+  heart: { position: 'absolute', top: 0, end: 0 },
+  body: { height: CARD_BODY, gap: space[1], paddingHorizontal: space[3], paddingTop: space[1], paddingBottom: space[3] },
   foot: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: space[2],
     marginTop: 'auto',
-    paddingTop: space[1],
   },
-  size: { fontSize: 13, lineHeight: 18, color: colors.inkMuted },
-  cartPressed: { backgroundColor: colors.accent, transform: [{ scale: 0.94 }] },
-  cartDisabled: { opacity: 0.35 },
 });

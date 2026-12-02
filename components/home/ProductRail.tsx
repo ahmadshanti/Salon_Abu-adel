@@ -4,7 +4,7 @@ import { countdownLine } from '../../lib/campaign';
 import type { Rail } from '../../lib/home-rails';
 import type { CampaignWindow, Category } from '../../lib/queries';
 import { colors, layout, radius, space, text } from '../../lib/theme';
-import { ProductCard } from '../products/ProductCard';
+import { CARD_BODY, ProductCard } from '../products/ProductCard';
 import { useScreenMargin } from '../ui/Screen';
 import { Skeleton } from '../ui/Skeleton';
 import { Text } from '../ui/Text';
@@ -88,8 +88,6 @@ function useCardSize() {
   const card = Math.floor((width - margin - layout.cardGap * 2) / 2.3);
   return { card, height: Math.round(card * 1.25) + CARD_BODY };
 }
-/** The card's text under its photo (ProductCard): the price, two lines of name, the size and the cart square. */
-const CARD_BODY = 140;
 
 /** A row's skeleton: the same title, cards of the same size. */
 export function ProductRailSkeleton({ title }: { title: string }) {

@@ -1,9 +1,10 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { ProductOption, Variant } from '../../lib/queries';
-import { colors, font, radius, space, TOUCH } from '../../lib/theme';
-import { AppText } from '../AppText';
+import { haptics } from '../../lib/haptics';
+import { colors, hairline, radius, space, TOUCH, ui } from '../../lib/theme';
+import { Text } from '../ui/Text';
 
-/* The website's VariantPicker (src/components/VariantPicker.tsx), the same choosing rules. */
+/* The website's VariantPicker (src/components/VariantPicker.tsx), the same choosing rules; a selection haptic per choice. */
 
 const has = (v: Variant, valueId: string | undefined) => !!valueId && v.option_value_ids.includes(valueId);
 
@@ -50,10 +51,10 @@ export function VariantPicker({
         const chosen = values.find((x) => x.id === current.get(o.id));
         return (
           <View key={o.id} accessibilityRole="radiogroup" accessibilityLabel={o.name_ar}>
-            <AppText style={styles.legend}>
+            <Text variant="footnote" weight={500} style={styles.legend}>
               {o.name_ar}
-              {chosen && <AppText style={styles.chosen}>: {chosen.label_ar}</AppText>}
-            </AppText>
+              {chosen && <Text variant="footnote" tone="muted">: {chosen.label_ar}</Text>}
+            </Text>
             <View style={styles.values}>
               {values.map((x) => {
                 const available = variants.some(
@@ -68,7 +69,10 @@ export function VariantPicker({
                   <Pressable
                     key={x.id}
                     disabled={!available && !checked}
-                    onPress={() => onSelect(resolveVariant(options, variants, selected, o.id, x.id))}
+                    onPress={() => {
+                      haptics.selection();
+                      onSelect(resolveVariant(options, variants, selected, o.id, x.id));
+                    }}
                     accessibilityRole="radio"
                     accessibilityState={{ checked, disabled: !available && !checked }}
                     accessibilityLabel={`${x.label_ar}${available ? '' : '، نفدت الكمية'}`}
@@ -79,11 +83,14 @@ export function VariantPicker({
                     ]}
                   >
                     {color ? <View style={[styles.dot, { backgroundColor: x.hex! }]} /> : null}
-                    <AppText
-                      style={[styles.label, checked && !color && styles.labelOn, !available && styles.struck]}
+                    <Text
+                      variant="callout"
+                      weight={500}
+                      tone={checked && !color ? 'onAccent' : 'ink'}
+                      style={!available && styles.struck}
                     >
                       {x.label_ar}
-                    </AppText>
+                    </Text>
                   </Pressable>
                 );
               })}
@@ -97,16 +104,16 @@ export function VariantPicker({
 
 const styles = StyleSheet.create({
   picker: { gap: space[4] },
-  legend: { ...font(500), fontSize: 14, lineHeight: 21, marginBottom: space[2] },
-  chosen: { ...font(400), fontSize: 14, color: colors.inkMuted },
+  legend: { marginBottom: space[2] },
   values: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2] },
   chip: {
     minHeight: TOUCH,
     justifyContent: 'center',
     paddingHorizontal: space[4],
     borderRadius: radius.pill,
-    borderWidth: 1,
+    borderWidth: hairline,
     borderColor: colors.lineStrong,
+    backgroundColor: ui.card,
   },
   chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   swatch: {
@@ -117,13 +124,12 @@ const styles = StyleSheet.create({
     paddingStart: space[2],
     paddingEnd: space[4],
     borderRadius: radius.pill,
-    borderWidth: 1,
+    borderWidth: hairline,
     borderColor: colors.lineStrong,
+    backgroundColor: ui.card,
   },
   swatchOn: { borderColor: colors.accentInk, borderWidth: 2 },
-  dot: { width: 24, height: 24, borderRadius: 12, borderWidth: 1, borderColor: colors.lineStrong },
-  label: { ...font(500), fontSize: 14, lineHeight: 20 },
-  labelOn: { color: colors.onAccent },
+  dot: { width: space[6], height: space[6], borderRadius: radius.pill, borderWidth: hairline, borderColor: colors.lineStrong },
   out: { opacity: 0.45 },
   struck: { textDecorationLine: 'line-through' },
 });

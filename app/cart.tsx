@@ -1,32 +1,30 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import {
-  KeyboardAvoidingView,
-  Linking,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  View,
-} from 'react-native';
+import { CircleCheck, Minus, Plus, X } from 'lucide-react-native';
+import { Fragment, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Linking, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AppText } from '../components/AppText';
-import { Button } from '../components/Button';
 import { PhoneField, fieldInput, initialPhoneValue, type PhoneValue } from '../components/PhoneField';
 import { FieldError } from '../components/TextField';
 import { BrandMark } from '../components/brand/BrandMark';
+import { SwipeToRemove } from '../components/cart/SwipeToRemove';
 import { WhatsAppIcon } from '../components/icons';
-import { PriceTag } from '../components/products/PriceTag';
+import { BottomBar } from '../components/ui/BottomBar';
+import { Button } from '../components/ui/Button';
+import { EmptyState } from '../components/ui/EmptyState';
+import { PressableScale } from '../components/ui/PressableScale';
+import { useScreenMargin } from '../components/ui/Screen';
+import { Text } from '../components/ui/Text';
 import { placeOrder } from '../lib/api';
-import { cartStore, priceChanges, useCart, type CartLine, type PriceChange } from '../lib/cart-store';
+import { cartStore, MAX_QTY, priceChanges, useCart, type CartLine, type PriceChange } from '../lib/cart-store';
 import { getCartPrices, getMyProfile } from '../lib/data';
-import { formatPrice, joinAnd } from '../lib/format';
+import { formatPrice, joinAnd, productImageSrc } from '../lib/format';
+import { haptics } from '../lib/haptics';
 import { PHONE_MESSAGES, phoneProblem } from '../lib/phone';
 import { useSession } from '../lib/session';
-import { colors, font, radius, space, TOUCH, type } from '../lib/theme';
+import { colors, hairline, layout, radius, space, TOUCH, ui } from '../lib/theme';
 import { buildOrderMessage, whatsappChatUrl, whatsappUrl } from '../lib/whatsapp';
 
 /*
@@ -35,6 +33,11 @@ import { buildOrderMessage, whatsappChatUrl, whatsappUrl } from '../lib/whatsapp
   website (POST /api/mobile/orders, the same body as /api/orders); the answer builds the same WhatsApp message
   (buildOrderMessage) and opens it. The prices are checked against the database's when the sheet opens and again
   before sending: a change is said, and the next tap sends. A signed-in customer's name, area and phone are filled in.
+
+  The look (design pass D4): a full-height sheet. The lines as a grouped list, each with its photo, a stepper and its
+  total, removed by a swipe (SwipeToRemove) or by «−» at one; then the name, area and phone; the total and «أرسل
+  الطلب على واتساب» stay in the bottom bar (it goes down behind the keyboard while a field is typed in, then comes
+  back). Empty: the seal and «تصفّح المنتجات». The order's logic is the same as before the redesign.
 */
 
 type Phase =
@@ -121,32 +124,33 @@ export default function CartScreen() {
   }, [loading, userId]);
 
   return (
-    <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView
-        contentContainerStyle={[styles.sheet, { paddingBottom: insets.bottom + space[8] }]}
-        keyboardShouldPersistTaps="handled"
-      >
-        <View style={styles.grip} />
-        <View style={styles.head}>
-          <AppText style={styles.title} accessibilityRole="header">
-            سلة الطلب
-          </AppText>
-          <Pressable
-            onPress={() => router.back()}
-            accessibilityRole="button"
-            accessibilityLabel="إغلاق"
-            style={({ pressed }) => [styles.close, pressed && styles.closePressed]}
-          >
-            <AppText style={styles.closeText}>×</AppText>
-          </Pressable>
+    <View style={[styles.root, Platform.OS !== 'ios' && { paddingTop: insets.top }]}>
+      <SheetHead />
+      {prefill === undefined ? null : <OrderSheet key={userId ?? 'guest'} prefill={prefill} />}
+    </View>
+  );
+}
+
+/** The sheet's head: the title and ×. */
+function SheetHead() {
+  const margin = useScreenMargin();
+  return (
+    <View style={[styles.head, { paddingHorizontal: margin }]}>
+      <Text variant="title" weight={700} accessibilityRole="header" style={styles.headTitle}>
+        سلة الطلب
+      </Text>
+      <PressableScale onPress={() => router.back()} haptic="light" accessibilityRole="button" accessibilityLabel="إغلاق" style={styles.close}>
+        <View style={styles.closeDisc}>
+          <X size={16} color={colors.inkMuted} strokeWidth={2.5} />
         </View>
-        {prefill === undefined ? null : <OrderSheet key={userId ?? 'guest'} prefill={prefill} />}
-      </ScrollView>
-    </KeyboardAvoidingView>
+      </PressableScale>
+    </View>
   );
 }
 
 function OrderSheet({ prefill }: { prefill: Prefill }) {
+  const margin = useScreenMargin();
+  const [barHeight, setBarHeight] = useState(layout.button * 2);
   const nameRef = useRef<ComponentRef<typeof TextInput>>(null);
   const phoneRef = useRef<ComponentRef<typeof TextInput>>(null);
   const areaRef = useRef<ComponentRef<typeof TextInput>>(null);
@@ -214,6 +218,7 @@ function OrderSheet({ prefill }: { prefill: Prefill }) {
     });
 
     if (res.ok) {
+      haptics.success();
       const order = res.order;
       const url = whatsappUrl(buildOrderMessage(order, trimmed, area));
       forgetCheckoutKey();
@@ -269,41 +274,49 @@ function OrderSheet({ prefill }: { prefill: Prefill }) {
 
   if (phase.kind === 'sent') {
     return (
-      <View style={styles.center} accessibilityLiveRegion="polite">
-        <AppText style={[type.body, styles.centerText]}>أُرسل الطلب رقم {phase.code}.</AppText>
-        {phase.total ? (
-          <AppText style={styles.error} accessibilityRole="alert">
-            {`تغيّر السعر قبل الإرسال: المجموع ${formatPrice(phase.total.final)} بدل ${formatPrice(phase.total.shown)}. افتح واتساب لإرسال الرسالة، أو تواصل مع الصالون إذا ما بدك تكمل.`}
-          </AppText>
-        ) : (
-          <AppText style={styles.note}>إذا لم يُفتح واتساب تلقائياً، افتحه من هنا لإرسال الرسالة.</AppText>
-        )}
-        <Button
-          variant="whatsapp"
-          block
-          icon={<WhatsAppIcon color={colors.onWhatsapp} />}
-          onPress={() => Linking.openURL(phase.url).catch(() => {})}
-        >
-          افتح واتساب
-        </Button>
-      </View>
+      <>
+        <ScrollView contentContainerStyle={[styles.done, { paddingHorizontal: margin, paddingBottom: barHeight + space[6] }]}>
+          <CircleCheck size={56} color={colors.accentInk} strokeWidth={1.5} />
+          <Text variant="title" weight={700} align="center" accessibilityLiveRegion="polite">
+            أُرسل الطلب رقم {phase.code}
+          </Text>
+          {phase.total ? (
+            <Notice>
+              {`تغيّر السعر قبل الإرسال: المجموع ${formatPrice(phase.total.final)} بدل ${formatPrice(phase.total.shown)}. افتح واتساب لإرسال الرسالة، أو تواصل مع الصالون إذا ما بدك تكمل.`}
+            </Notice>
+          ) : (
+            <Text variant="callout" tone="muted" align="center">
+              إذا لم يُفتح واتساب تلقائياً، افتحه من هنا لإرسال الرسالة.
+            </Text>
+          )}
+        </ScrollView>
+        <BottomBar onHeight={setBarHeight}>
+          <Button
+            title="افتح واتساب"
+            block
+            style={styles.grow}
+            icon={<WhatsAppIcon color={colors.onWhatsapp} />}
+            onPress={() => Linking.openURL(phase.url).catch(() => {})}
+          />
+        </BottomBar>
+      </>
     );
   }
 
   if (lines.length === 0) {
     return (
-      <View style={styles.center}>
-        <BrandMark kind="bottle" color={colors.lineStrong} height={48} />
-        <AppText style={[type.body, styles.centerText]}>سلتك فارغة. اختر من الرف، ثم أرسل الطلب على واتساب.</AppText>
-        <Button
-          variant="ghost"
-          onPress={() => {
-            router.back();
-            router.navigate('/products');
+      <View style={styles.empty}>
+        <EmptyState
+          title="سلتك فارغة"
+          message="اختر من المنتجات، ثم أرسل الطلب على واتساب."
+          action={{
+            title: 'تصفّح المنتجات',
+            onPress: () => {
+              router.back();
+              router.navigate('/products');
+            },
           }}
-        >
-          تصفّح المنتجات
-        </Button>
+        />
       </View>
     );
   }
@@ -312,191 +325,262 @@ function OrderSheet({ prefill }: { prefill: Prefill }) {
   const stillBlocked = blocked.length > 0;
 
   return (
-    <View>
-      <View>
-        {lines.map((l) => {
-          const out = unavailable.has(l.id);
-          const full = lineName(l);
-          return (
-            <View key={l.id} style={styles.line}>
-              <View style={styles.lineName}>
-                <AppText style={[styles.name, out && styles.nameOut]}>{l.name_ar}</AppText>
-                <AppText style={[styles.meta, out && styles.metaOut]}>
-                  {out ? 'نفدت الكمية، احذفه من السلة' : lineMeta(l)}
-                </AppText>
-              </View>
-              <View style={styles.stepper}>
-                <Pressable
-                  onPress={() => changeQty(l, l.qty + 1)}
-                  disabled={out || l.qty >= 20}
-                  accessibilityRole="button"
-                  accessibilityLabel={`زيادة ${full}`}
-                  accessibilityState={{ disabled: out || l.qty >= 20 }}
-                  style={[styles.step, (out || l.qty >= 20) && styles.stepDisabled]}
-                >
-                  <AppText style={styles.stepText}>+</AppText>
-                </Pressable>
-                <AppText style={styles.qty} accessibilityLabel={`الكمية ${l.qty}`}>
-                  {l.qty}
-                </AppText>
-                <Pressable
-                  onPress={() => changeQty(l, out ? 0 : l.qty - 1)}
-                  accessibilityRole="button"
-                  accessibilityLabel={l.qty === 1 ? `احذف ${full}` : `إنقاص ${full}`}
-                  style={styles.step}
-                >
-                  <AppText style={styles.stepText}>−</AppText>
-                </Pressable>
-              </View>
-              <PriceTag
-                variant="line"
-                struck={out}
-                price={l.price_ils * l.qty}
-                compareAt={l.compare_at_ils ? l.compare_at_ils * l.qty : null}
-              />
-            </View>
-          );
-        })}
-      </View>
-
-      <View style={styles.total}>
-        <AppText style={styles.totalLabel}>المجموع</AppText>
-        <AppText style={type.price}>{formatPrice(total)}</AppText>
-      </View>
-
-      <View style={styles.field}>
-        <AppText style={styles.label}>الاسم</AppText>
-        <TextInput
-          ref={nameRef}
-          style={[fieldInput.input, styles.textInput, nameError && fieldInput.invalid]}
-          value={name}
-          onChangeText={(t) => {
-            setName(t);
-            if (nameError && t.trim()) setNameError(false);
-          }}
-          maxLength={80}
-          autoComplete="name"
-          textContentType="name"
-          returnKeyType="next"
-          onSubmitEditing={() => areaRef.current?.focus()}
-          accessibilityLabel="الاسم"
-        />
-        {nameError && <FieldError>اكتب اسمك ليصل الطلب باسمك</FieldError>}
-      </View>
-      <View style={styles.field}>
-        <AppText style={styles.label}>المنطقة (اختياري)</AppText>
-        <TextInput
-          ref={areaRef}
-          style={[fieldInput.input, styles.textInput]}
-          value={area}
-          onChangeText={setArea}
-          maxLength={80}
-          placeholder="مثلاً: رفيديا"
-          placeholderTextColor={colors.inkMuted}
-          textContentType="addressCity"
-          returnKeyType="next"
-          onSubmitEditing={() => phoneRef.current?.focus()}
-          accessibilityLabel="المنطقة (اختياري)"
-        />
-      </View>
-      <View style={styles.field}>
-        <AppText style={styles.label}>رقم الجوال</AppText>
-        <PhoneField
-          ref={phoneRef}
-          defaultPhone={prefill?.phone}
-          onChange={(v) => {
-            setPhone(v);
-            if (phoneError) setPhoneError(false);
-          }}
-          invalid={phoneError}
-        />
-        {phoneError && <FieldError>{PHONE_MESSAGES[phoneProblem(phone.value) ?? 'number']}</FieldError>}
-      </View>
-
-      {changedNote && phase.kind !== 'error' && (
-        <AppText style={styles.error} accessibilityRole="alert">
-          {changedNote}
-        </AppText>
-      )}
-
-      {phase.kind === 'error' && (
-        <AppText style={styles.error} accessibilityRole="alert">
-          {phase.message}
-          {phase.contact && (
-            <>
-              {' '}
-              <AppText style={styles.link} onPress={() => Linking.openURL(whatsappChatUrl()).catch(() => {})} accessibilityRole="link">
-                تواصل مع الصالون
-              </AppText>
-            </>
-          )}
-        </AppText>
-      )}
-
-      <Button
-        variant="whatsapp"
-        block
-        disabled={sending || stillBlocked}
-        icon={<WhatsAppIcon color={colors.onWhatsapp} />}
-        onPress={submit}
+    <>
+      <ScrollView
+        contentContainerStyle={[styles.content, { paddingHorizontal: margin, paddingBottom: barHeight + space[6] }]}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+        automaticallyAdjustKeyboardInsets
       >
-        {sending ? 'جارٍ تجهيز الطلب…' : 'أرسل الطلب على واتساب'}
-      </Button>
-      <AppText style={styles.note}>سيُفتح واتساب برسالة جاهزة، والدفع عند الاستلام.</AppText>
+        <View style={styles.group}>
+          {lines.map((l, i) => (
+            <Fragment key={l.id}>
+              {i > 0 && <View style={styles.separator} />}
+              <SwipeToRemove label={lineName(l) ?? l.name_ar} onRemove={() => changeQty(l, 0)}>
+                <LineRow line={l} out={unavailable.has(l.id)} onQty={(qty) => changeQty(l, qty)} />
+              </SwipeToRemove>
+            </Fragment>
+          ))}
+        </View>
+        <Text variant="footnote" tone="muted" style={styles.groupNote}>
+          اسحب منتجاً لليمين لحذفه.
+        </Text>
+
+        <Text variant="footnote" tone="muted" weight={500} style={styles.groupTitle} accessibilityRole="header">
+          بياناتك للطلب
+        </Text>
+        <View style={[styles.group, styles.fields]}>
+          <View style={styles.field}>
+            <Text variant="footnote" weight={500}>
+              الاسم
+            </Text>
+            <TextInput
+              ref={nameRef}
+              style={[fieldInput.input, styles.textInput, nameError && fieldInput.invalid]}
+              value={name}
+              onChangeText={(t) => {
+                setName(t);
+                if (nameError && t.trim()) setNameError(false);
+              }}
+              maxLength={80}
+              autoComplete="name"
+              textContentType="name"
+              returnKeyType="next"
+              onSubmitEditing={() => areaRef.current?.focus()}
+              accessibilityLabel="الاسم"
+            />
+            {nameError && <FieldError>اكتب اسمك ليصل الطلب باسمك</FieldError>}
+          </View>
+          <View style={styles.field}>
+            <Text variant="footnote" weight={500}>
+              المنطقة (اختياري)
+            </Text>
+            <TextInput
+              ref={areaRef}
+              style={[fieldInput.input, styles.textInput]}
+              value={area}
+              onChangeText={setArea}
+              maxLength={80}
+              placeholder="مثلاً: رفيديا"
+              placeholderTextColor={colors.inkMuted}
+              textContentType="addressCity"
+              returnKeyType="next"
+              onSubmitEditing={() => phoneRef.current?.focus()}
+              accessibilityLabel="المنطقة (اختياري)"
+            />
+          </View>
+          <View style={styles.field}>
+            <Text variant="footnote" weight={500}>
+              رقم الجوال
+            </Text>
+            <PhoneField
+              ref={phoneRef}
+              defaultPhone={prefill?.phone}
+              onChange={(v) => {
+                setPhone(v);
+                if (phoneError) setPhoneError(false);
+              }}
+              invalid={phoneError}
+            />
+            {phoneError && <FieldError>{PHONE_MESSAGES[phoneProblem(phone.value) ?? 'number']}</FieldError>}
+          </View>
+        </View>
+
+        {changedNote && phase.kind !== 'error' && <Notice>{changedNote}</Notice>}
+
+        {phase.kind === 'error' && (
+          <Notice>
+            {phase.message}
+            {phase.contact && (
+              <>
+                {' '}
+                <Text
+                  variant="callout"
+                  tone="accent"
+                  style={styles.link}
+                  onPress={() => Linking.openURL(whatsappChatUrl()).catch(() => {})}
+                  accessibilityRole="link"
+                >
+                  تواصل مع الصالون
+                </Text>
+              </>
+            )}
+          </Notice>
+        )}
+
+        <Text variant="footnote" tone="muted" align="center">
+          سيُفتح واتساب برسالة جاهزة، والدفع عند الاستلام.
+        </Text>
+      </ScrollView>
+
+      <BottomBar onHeight={setBarHeight} keyboard="hide">
+        <View style={styles.grow}>
+          <View style={styles.total}>
+            <Text variant="callout" tone="muted">
+              المجموع
+            </Text>
+            <Text variant="title" weight={700} tabular>
+              {formatPrice(total)}
+            </Text>
+          </View>
+          <Button
+            title={sending ? 'جارٍ تجهيز الطلب…' : 'أرسل الطلب على واتساب'}
+            block
+            loading={sending}
+            disabled={stillBlocked}
+            icon={sending ? undefined : <WhatsAppIcon color={colors.onWhatsapp} />}
+            onPress={submit}
+          />
+        </View>
+      </BottomBar>
+    </>
+  );
+}
+
+/** One line: the photo, the name and what it is, the line's total, and the stepper («−» at one removes it). */
+function LineRow({ line: l, out, onQty }: { line: CartLine; out: boolean; onQty: (qty: number) => void }) {
+  const full = lineName(l);
+  const src = productImageSrc(l.image_path, 'sm');
+  const was = l.compare_at_ils && l.compare_at_ils > l.price_ils ? l.compare_at_ils * l.qty : null;
+  return (
+    <View style={styles.line}>
+      <View style={styles.thumb}>
+        {src ? (
+          <Image source={src} style={[StyleSheet.absoluteFill, out && styles.dim]} contentFit="contain" cachePolicy="memory-disk" />
+        ) : (
+          <BrandMark kind="bottle" color={colors.lineStrong} height={28} />
+        )}
+      </View>
+      <View style={styles.lineText}>
+        <Text variant="callout" weight={600} tone={out ? 'muted' : 'ink'} numberOfLines={2}>
+          {l.name_ar}
+        </Text>
+        <Text variant="footnote" numberOfLines={1} style={out ? styles.outText : styles.meta}>
+          {out ? 'نفدت الكمية، احذفه من السلة' : lineMeta(l)}
+        </Text>
+        <View style={styles.priceRow} accessible accessibilityLabel={was ? `قبل الخصم ${was} شيكل، الآن ${l.price_ils * l.qty}` : `${l.price_ils * l.qty} شيكل`}>
+          <Text variant="callout" weight={600} tabular style={out && styles.struck}>
+            {formatPrice(l.price_ils * l.qty)}
+          </Text>
+          {was ? (
+            <Text variant="footnote" tone="muted" tabular style={styles.struck}>
+              {formatPrice(was)}
+            </Text>
+          ) : null}
+        </View>
+      </View>
+      <View style={styles.stepper}>
+        <StepButton
+          onPress={() => onQty(l.qty + 1)}
+          disabled={out || l.qty >= MAX_QTY}
+          label={`زيادة ${full}`}
+          icon={<Plus size={16} color={colors.ink} strokeWidth={2.5} />}
+        />
+        <Text variant="callout" weight={600} tabular align="center" style={styles.qty} accessibilityLabel={`الكمية ${l.qty}`}>
+          {l.qty}
+        </Text>
+        <StepButton
+          onPress={() => onQty(out ? 0 : l.qty - 1)}
+          label={l.qty === 1 || out ? `احذف ${full}` : `إنقاص ${full}`}
+          icon={<Minus size={16} color={colors.ink} strokeWidth={2.5} />}
+        />
+      </View>
+    </View>
+  );
+}
+
+function StepButton({ onPress, disabled, label, icon }: { onPress: () => void; disabled?: boolean; label: string; icon: React.ReactNode }) {
+  return (
+    <PressableScale
+      onPress={onPress}
+      disabled={disabled}
+      haptic="selection"
+      scaleTo={0.9}
+      hitSlop={(TOUCH - layout.compact) / 2}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !!disabled }}
+      style={[styles.step, disabled && styles.stepOff]}
+    >
+      {icon}
+    </PressableScale>
+  );
+}
+
+/** A note to read before sending (a price changed, an error): a white card with an orange edge. */
+function Notice({ children }: { children: React.ReactNode }) {
+  return (
+    <View style={styles.notice} accessibilityRole="alert">
+      <Text variant="callout">{children}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.surface },
-  sheet: { paddingHorizontal: space[6], paddingTop: space[4] },
-  grip: { width: 40, height: 4, borderRadius: radius.pill, backgroundColor: colors.lineStrong, alignSelf: 'center', marginBottom: space[4] },
-  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[4], marginBottom: space[4] },
-  title: { ...font(600), fontSize: 24, lineHeight: 24 * 1.5 },
-  close: { width: TOUCH, height: TOUCH, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
-  closePressed: { backgroundColor: colors.surfaceSunk },
-  closeText: { fontSize: 28, lineHeight: 32, color: colors.inkMuted, textAlign: 'center' },
-  center: { alignItems: 'center', gap: space[4], paddingVertical: space[8] },
-  centerText: { textAlign: 'center' },
-  line: {
-    flexDirection: 'row',
+  root: { flex: 1, backgroundColor: ui.background },
+  head: { flexDirection: 'row', alignItems: 'center', paddingTop: space[4], paddingBottom: space[2] },
+  headTitle: { flex: 1 },
+  close: { width: TOUCH, height: TOUCH, alignItems: 'flex-end', justifyContent: 'center' },
+  closeDisc: { width: space[8], height: space[8], borderRadius: radius.pill, backgroundColor: ui.fill, alignItems: 'center', justifyContent: 'center' },
+  content: { gap: space[2], paddingTop: space[2] },
+  empty: { flex: 1, justifyContent: 'center', paddingBottom: layout.sectionGap * 2 },
+  done: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: space[3] },
+  group: { backgroundColor: ui.card, borderRadius: radius.md, borderWidth: hairline, borderColor: ui.separator, overflow: 'hidden' },
+  groupNote: { paddingHorizontal: layout.cardPadding, marginBottom: space[4] },
+  groupTitle: { paddingHorizontal: layout.cardPadding },
+  separator: { height: hairline, backgroundColor: ui.separator, marginStart: layout.cardPadding + space[12] + space[3] },
+  line: { flexDirection: 'row', alignItems: 'center', gap: space[3], paddingVertical: space[3], paddingHorizontal: layout.cardPadding },
+  thumb: {
+    width: space[12],
+    height: space[12] + space[3],
+    borderRadius: radius.md / 2,
+    backgroundColor: colors.stage,
+    overflow: 'hidden',
     alignItems: 'center',
-    gap: space[4],
-    paddingVertical: space[3],
-    borderBottomWidth: 1,
-    borderBottomColor: colors.line,
+    justifyContent: 'center',
   },
-  lineName: { flex: 1 },
-  name: { ...font(500), fontSize: 15, lineHeight: 22 },
-  nameOut: { color: colors.inkMuted },
-  meta: { fontSize: 13, lineHeight: 19, color: colors.inkMuted },
-  metaOut: { color: colors.oud },
-  stepper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colors.lineStrong,
-    borderRadius: radius.hair,
-  },
-  step: { width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' },
-  stepDisabled: { opacity: 0.35 },
-  stepText: { fontSize: 18, lineHeight: 22, textAlign: 'center' },
-  qty: { minWidth: 24, fontSize: 14, textAlign: 'center', fontVariant: ['tabular-nums'] },
-  total: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', paddingVertical: space[4] },
-  totalLabel: { fontSize: 15, color: colors.inkMuted },
-  field: { gap: space[1], marginBottom: space[3] },
-  label: { ...font(500), fontSize: 14, lineHeight: 21 },
+  dim: { opacity: 0.45 },
+  lineText: { flex: 1, gap: 2 },
+  meta: { color: colors.inkMuted },
+  outText: { color: colors.oud },
+  priceRow: { flexDirection: 'row', alignItems: 'baseline', gap: space[2] },
+  struck: { textDecorationLine: 'line-through' },
+  stepper: { flexDirection: 'row', alignItems: 'center', borderRadius: radius.pill, backgroundColor: ui.fill },
+  step: { width: layout.compact, height: layout.compact, alignItems: 'center', justifyContent: 'center' },
+  stepOff: { opacity: 0.3 },
+  qty: { minWidth: space[5] },
+  fields: { padding: layout.cardPadding, gap: space[4], marginBottom: space[2] },
+  field: { gap: space[1] },
   textInput: { textAlign: 'right', writingDirection: 'rtl' },
-  error: {
-    marginBottom: space[3],
-    padding: space[3],
-    borderWidth: 1,
+  notice: {
+    padding: layout.cardPadding,
+    borderRadius: radius.md,
+    borderWidth: hairline,
     borderColor: colors.oud,
-    borderRadius: radius.hair,
-    backgroundColor: colors.surfaceSunk,
-    fontSize: 14,
-    lineHeight: 14 * 1.6,
+    borderStartWidth: space[1],
+    backgroundColor: ui.card,
   },
-  link: { color: colors.accentInk, textDecorationLine: 'underline', fontSize: 14 },
-  note: { fontSize: 13, lineHeight: 19, color: colors.inkMuted, textAlign: 'center', marginTop: space[3] },
+  link: { textDecorationLine: 'underline' },
+  total: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: space[2] },
+  grow: { flex: 1 },
 });
