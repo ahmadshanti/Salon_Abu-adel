@@ -9,14 +9,15 @@ import {
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { LaunchOverlay } from '../components/brand/LaunchOverlay';
 import { ToastHost } from '../components/ui/Toast';
 import { colors } from '../lib/theme';
 
-// The splash (the seal on white, app.json) stays until the launch overlay has drawn its first frame, the same picture
-// (components/brand/LaunchOverlay.tsx); the overlay then stays until Readex Pro is loaded, so no text shows in another font.
+// The splash (the seal on white, app.json) stays until the launch overlay has painted its first frame, the same
+// picture (components/brand/LaunchOverlay.tsx); the drawing starts once Readex Pro is loaded, so no text ever shows
+// in another font.
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 /*
@@ -34,11 +35,16 @@ export default function RootLayout() {
   });
   const ready = loaded || !!error;
   const [launching, setLaunching] = useState(true);
+  // The app mounts when the launch logo starts to leave, so its first render and data loads don't compete with
+  // the drawing (components/brand/LaunchOverlay.tsx).
+  const [appShown, setAppShown] = useState(false);
+  const showApp = useCallback(() => setAppShown(true), []);
+  const endLaunch = useCallback(() => setLaunching(false), []);
 
   return (
     <GestureHandlerRootView style={{ flex: 1, direction: 'rtl', backgroundColor: colors.ground }}>
       <StatusBar style="dark" />
-      {ready && (
+      {ready && appShown && (
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.ground } }}>
           {/* «سلة الطلب»: the website's order sheet, as a sheet over the screen it was opened from. */}
           <Stack.Screen name="cart" options={{ presentation: 'modal', contentStyle: { backgroundColor: colors.surface } }} />
@@ -49,7 +55,7 @@ export default function RootLayout() {
         </Stack>
       )}
       <ToastHost />
-      {launching && <LaunchOverlay ready={ready} onDone={() => setLaunching(false)} />}
+      {launching && <LaunchOverlay ready={ready} onLeave={showApp} onDone={endLaunch} />}
     </GestureHandlerRootView>
   );
 }

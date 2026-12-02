@@ -1,5 +1,5 @@
-import { useEffect, useMemo } from 'react';
-import Animated, { Easing, useAnimatedProps, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+import { useMemo } from 'react';
+import Animated, { Easing, useAnimatedProps, type SharedValue } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { svgPathLength } from '../../lib/svg-path-length';
 import { BRAND_SVGS } from './svgs';
@@ -13,16 +13,34 @@ import { BRAND_SVGS } from './svgs';
 
   The website measures every path as 1 (pathLength); react-native-svg has no pathLength, so each path's real length
   is computed from its `d` (lib/svg-path-length.ts, the same numbers as the browser's getTotalLength) and the dash
-  is that long. The website's timing (a 2.2 s stroke, the fill from
-  1.9 s for 0.9 s, 0.15 s between paths) is kept in proportion and scaled by `speed`.
+  is that long.
+
+  Everything is driven by one `clock` (seconds since the drawing began), animated on the UI thread by the caller:
+  every path reads its stroke and fill from it inside its animated props, so nothing goes through React while it
+  plays. Without a clock the logo is simply there (Reduce Motion).
 */
 
-const SITE = { stroke: 2.2, fillAt: 1.9, fill: 0.9, step: 0.15, start: 0.1 };
+/** The app's pace (the owner's choice, 2026-12-02): calmer than the website's hero. In seconds. */
+export const DRAW = {
+  /** Before the first stroke. */
+  start: 0.05,
+  /** Each path's stroke. */
+  stroke: 0.9,
+  /** Between one path's stroke and the next: they overlap. */
+  stagger: 0.25,
+  /** A path's fill begins this long after its own stroke began. */
+  fillAfter: 0.55,
+  /** The fill's slow fade-in (the stroke fades with it). */
+  fill: 0.7,
+} as const;
 
-type Mark = { viewBox: string; width: number; height: number; paths: string[]; lengths: number[] };
+/** When the last path has filled, in seconds after the clock's start. */
+export const drawnAt = (paths: number) => DRAW.start + DRAW.stagger * (paths - 1) + DRAW.fillAfter + DRAW.fill;
+
+export type LogoMark = { viewBox: string; width: number; height: number; paths: string[]; lengths: number[] };
 
 /** The logo file's viewBox and paths (the same regular expressions as the website's brand-paths.ts). */
-export function logoMark(): Mark {
+export function logoMark(): LogoMark {
   const text = BRAND_SVGS['adli-logo-mono'].xml;
   const viewBox = /viewBox="([^"]+)"/.exec(text)?.[1] ?? '0 0 1 1';
   const paths = [...text.matchAll(/<path\b[^>]*\sd="([^"]+)"/g)].map((m) => m[1]);
@@ -30,32 +48,38 @@ export function logoMark(): Mark {
   return { viewBox, width, height, paths, lengths: paths.map(svgPathLength) };
 }
 
-/** When the last path has filled, in seconds, at this speed. */
-export function drawnDuration(paths: number, speed: number) {
-  return (SITE.start + SITE.fillAt + SITE.fill + SITE.step * (paths - 1)) * speed;
-}
-
 const AnimatedPath = Animated.createAnimatedComponent(Path);
-const ease = Easing.bezier(0.45, 0, 0.55, 1);
-const easeOut = Easing.bezier(0.22, 1, 0.36, 1);
+/** A soft ease-in-out for the stroke and the fill alike: the fill keeps coming in until its end, so the hold reads as the hold. */
+const strokeEase = Easing.inOut(Easing.sin);
+const fillEase = Easing.inOut(Easing.sin);
 
 export function DrawnLogo({
+  mark,
   width,
   color,
-  draw,
-  speed = 1,
+  clock,
   label,
 }: {
+  /** logoMark(), computed once by the caller (the lengths are measured in JS). */
+  mark: LogoMark;
   width: number;
   color: string;
-  /** false: the finished logo, still (Reduce Motion). */
-  draw: boolean;
-  /** 1 = the website's timing; 0.5 = twice as fast. */
-  speed?: number;
+  /** Seconds since the drawing began, on the UI thread; null: the finished logo, still. */
+  clock: SharedValue<number> | null;
   label?: string;
 }) {
-  const mark = useMemo(logoMark, []);
   const height = (width * mark.height) / mark.width;
+  const paths = useMemo(
+    () =>
+      mark.paths.map((d, i) =>
+        clock ? (
+          <DrawnPath key={i} d={d} length={mark.lengths[i]} index={i} color={color} clock={clock} />
+        ) : (
+          <Path key={i} d={d} fill={color} fillRule="evenodd" />
+        ),
+      ),
+    [mark, color, clock],
+  );
   return (
     <Svg
       width={width}
@@ -65,9 +89,7 @@ export function DrawnLogo({
       accessibilityRole={label ? 'image' : undefined}
       accessibilityLabel={label}
     >
-      {mark.paths.map((d, i) => (
-        <DrawnPath key={i} d={d} length={mark.lengths[i]} index={i} color={color} draw={draw} speed={speed} />
-      ))}
+      {paths}
     </Svg>
   );
 }
@@ -77,32 +99,27 @@ function DrawnPath({
   length,
   index,
   color,
-  draw,
-  speed,
+  clock,
 }: {
   d: string;
   length: number;
   index: number;
   color: string;
-  draw: boolean;
-  speed: number;
+  clock: SharedValue<number>;
 }) {
-  // 0 → 1: the stroke traced; then 0 → 1: filled, the stroke gone.
-  const traced = useSharedValue(draw ? 0 : 1);
-  const filled = useSharedValue(draw ? 0 : 1);
+  const strokeFrom = DRAW.start + index * DRAW.stagger;
+  const fillFrom = strokeFrom + DRAW.fillAfter;
 
-  useEffect(() => {
-    if (!draw) return;
-    const ms = (s: number) => s * speed * 1000;
-    traced.value = withDelay(ms(SITE.start + index * SITE.step), withTiming(1, { duration: ms(SITE.stroke), easing: ease }));
-    filled.value = withDelay(ms(SITE.fillAt + index * SITE.step), withTiming(1, { duration: ms(SITE.fill), easing: easeOut }));
-  }, [draw, index, speed, traced, filled]);
-
-  const props = useAnimatedProps(() => ({
-    strokeDashoffset: length * (1 - traced.value),
-    strokeOpacity: draw ? 1 - filled.value : 0,
-    fillOpacity: filled.value,
-  }));
+  const props = useAnimatedProps(() => {
+    const t = clock.value;
+    const traced = strokeEase(Math.min(1, Math.max(0, (t - strokeFrom) / DRAW.stroke)));
+    const filled = fillEase(Math.min(1, Math.max(0, (t - fillFrom) / DRAW.fill)));
+    return {
+      strokeDashoffset: length * (1 - traced),
+      strokeOpacity: t < strokeFrom ? 0 : 1 - filled,
+      fillOpacity: filled,
+    };
+  });
 
   return (
     <AnimatedPath
@@ -117,4 +134,3 @@ function DrawnPath({
     />
   );
 }
-
