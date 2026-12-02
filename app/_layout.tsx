@@ -39,7 +39,10 @@ export default function RootLayout() {
   return (
     <View style={{ flex: 1, direction: 'rtl', backgroundColor: colors.ground }}>
       <StatusBar style="dark" />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.ground } }} />
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.ground } }}>
+        {/* «سلة الطلب»: the website's order sheet, as a sheet over the screen it was opened from. */}
+        <Stack.Screen name="cart" options={{ presentation: 'modal', contentStyle: { backgroundColor: colors.surface } }} />
+      </Stack>
     </View>
   );
 }

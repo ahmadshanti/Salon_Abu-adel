@@ -102,11 +102,24 @@ export type ProductCard = {
   discount_pct: number | null;
   /** Best state across the variants: one in stock is enough. */
   stock_state: StockState;
-  /** «المقاس», «اللون»: chosen on the product page (on the website, from «اطلب»). */
+  /** Set when there is nothing to choose (one variant, no options): the card adds it to the cart directly. */
+  only_variant: OrderableVariant | null;
+  /** «المقاس», «اللون»: chosen on the product page (the card's button says «اختر …» and opens it). */
   option_names: string[];
   created_at: string;
   /** Added within NEW_DAYS: the «جديد» ribbon (a discount's ribbon wins). */
   is_new: boolean;
+};
+
+/** A variant as the cart takes it (the website's OrderableVariant). */
+export type OrderableVariant = {
+  id: string;
+  sku: string;
+  /** «أسود، مقاس L»; null for a product's default variant. */
+  label_ar: string | null;
+  price_ils: number;
+  compare_at_ils: number | null;
+  stock_state: StockState;
 };
 
 /** «جديد»: products added within this many days (the website's NEW_DAYS). */
@@ -114,13 +127,13 @@ export const NEW_DAYS = 30;
 
 export type Catalog = { categories: Category[]; products: ProductCard[] };
 
-type RawVariant = { id: string; price_ils: number | null; compare_at_price_ils: number | null; is_active: boolean; sort: number };
-type Availability = { variant_id: string; stock_state: StockState };
+type RawVariant = { id: string; sku: string; price_ils: number | null; compare_at_price_ils: number | null; is_active: boolean; sort: number };
+type Availability = { variant_id: string; stock_state: StockState; label_ar?: string | null };
 type PriceRow = { variant_id: string; list_price_ils: number; compare_at_ils: number | null; price_now_ils: number };
 
 const PRODUCT_COLUMNS =
   'id, slug, name_ar, family_ar, price_ils, volume_ml, image_path, category_id, kind, sort, created_at';
-const VARIANT_COLUMNS = 'id, price_ils, compare_at_price_ils, is_active, sort';
+const VARIANT_COLUMNS = 'id, sku, price_ils, compare_at_price_ils, is_active, sort';
 const STATE_RANK: Record<StockState, number> = { in: 0, low: 1, out: 2 };
 const bySort = <T extends { sort: number }>(a: T, b: T) => a.sort - b.sort;
 
@@ -138,7 +151,8 @@ function variantPrices(raw: RawVariant[], productPrice: number, availability: Ma
           ? v.compare_at_price_ils
           : null;
       const now = row?.price_now_ils ?? list;
-      return { price: now, compare: now < list ? list : listCompare, state: availability.get(v.id)!.stock_state };
+      const a = availability.get(v.id)!;
+      return { id: v.id, sku: v.sku, label: a.label_ar ?? null, price: now, compare: now < list ? list : listCompare, state: a.stock_state };
     });
 }
 
@@ -168,7 +182,7 @@ export async function getCatalog(db: Db): Promise<Catalog | null> {
   const variantIds = rows.flatMap((p) => p.product_variants.map((v) => v.id));
   const [availability, prices] = await Promise.all([
     productIds.length
-      ? db.from('variant_availability').select('variant_id, stock_state').in('product_id', productIds)
+      ? db.from('variant_availability').select('variant_id, stock_state, label_ar').in('product_id', productIds)
       : Promise.resolve({ data: [], error: null }),
     variantIds.length
       ? db
@@ -195,6 +209,8 @@ export async function getCatalog(db: Db): Promise<Catalog | null> {
       const all = variants.map((v) => v.price);
       const varies = new Set(all).size > 1;
       const discounts = variants.flatMap((v) => (v.compare && v.compare > v.price ? [discountPct(v.price, v.compare)] : []));
+      const optionNames = [...p.product_options].sort(bySort).map((o) => o.name_ar);
+      const single = variants.length === 1 && optionNames.length === 0 ? variants[0] : null;
       return {
         id: p.id,
         slug: p.slug,
@@ -213,7 +229,15 @@ export async function getCatalog(db: Db): Promise<Catalog | null> {
         stock_state: variants.length
           ? variants.reduce<StockState>((best, v) => (STATE_RANK[v.state] < STATE_RANK[best] ? v.state : best), 'out')
           : 'out',
-        option_names: [...p.product_options].sort(bySort).map((o) => o.name_ar),
+        only_variant: single && {
+          id: single.id,
+          sku: single.sku,
+          label_ar: single.label,
+          price_ils: single.price,
+          compare_at_ils: single.compare,
+          stock_state: single.state,
+        },
+        option_names: optionNames,
         created_at: p.created_at,
         is_new: Date.parse(p.created_at) >= newSince,
       };
@@ -248,7 +272,7 @@ export type Variant = {
 
 export type BundleLine = { qty: number; slug: string | null; name_ar: string; label_ar: string | null; unit_price_ils: number };
 
-export type ProductDetail = Omit<ProductCard, 'option_names' | 'is_new'> & {
+export type ProductDetail = Omit<ProductCard, 'only_variant' | 'option_names' | 'is_new'> & {
   description_ar: string | null;
   category: { slug: string; name_ar: string } | null;
   options: ProductOption[];
@@ -383,6 +407,26 @@ export async function getProduct(db: Db, slug: string): Promise<ProductDetail | 
   };
 }
 
+/* ---------- The cart's prices now (website: cartPrices in src/app/(site)/cart/actions.ts) ---------- */
+
+export type CartPrice = { id: string; price_ils: number; compare_at_ils: number | null; available: boolean };
+
+/**
+ * The prices now for the cart's variants, from the database's one rule (cart_prices, anon, never cached). The order
+ * sheet compares them with the prices kept in the cart when it opens and before sending. Null when it couldn't load.
+ */
+export async function getCartPrices(db: Db, variantIds: string[]): Promise<CartPrice[] | null> {
+  const ids = [...new Set(variantIds)];
+  if (ids.length === 0 || ids.length > 30) return null;
+  const { data, error } = await db.rpc('cart_prices', { p_variant_ids: ids });
+  if (error) {
+    logError('cart_prices', error);
+    return null;
+  }
+  type Row = { variant_id: string; price_ils: number; was_ils: number | null; is_available: boolean };
+  return (data as Row[]).map((r) => ({ id: r.variant_id, price_ils: r.price_ils, compare_at_ils: r.was_ils, available: r.is_available }));
+}
+
 /* ---------- Booking: free times (website: src/app/(site)/booking/actions.ts) ---------- */
 
 /**
@@ -400,15 +444,15 @@ export async function getAvailability(db: Db, serviceId: string, barberId: strin
 
 /* ---------- «بياناتي» (website: updateProfile in src/app/(site)/account/actions.ts) ---------- */
 
-export type Profile = { full_name: string | null; phone: string | null };
+export type Profile = { full_name: string | null; area: string | null; phone: string | null };
 
 export async function getMyProfile(db: Db, userId: string): Promise<Profile | null> {
-  const { data, error } = await db.from('profiles').select('full_name, phone').eq('id', userId).maybeSingle();
+  const { data, error } = await db.from('profiles').select('full_name, area, phone').eq('id', userId).maybeSingle();
   if (error) {
     logError('profile', error);
     return null;
   }
-  return (data as Profile | null) ?? { full_name: null, phone: null };
+  return (data as Profile | null) ?? { full_name: null, area: null, phone: null };
 }
 
 /** Another account has this number (profiles_phone_national_key): said plainly, never which account. */

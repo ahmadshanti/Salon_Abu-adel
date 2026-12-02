@@ -14,13 +14,17 @@ export function PriceTag({
   from,
   pct,
   variant = 'default',
+  struck,
 }: {
   price: number;
   compareAt?: number | null;
   /** «من ₪ 25»: the lowest of several prices. */
   from?: boolean;
   pct?: number | null;
-  variant?: 'default' | 'stage';
+  /** "line": a cart line's total at the line's size, the old total small above it, no badge. */
+  variant?: 'default' | 'stage' | 'line';
+  /** "line" only: a line that ran out (struck through, muted). */
+  struck?: boolean;
 }) {
   const was = compareAt != null && compareAt > price ? compareAt : null;
   const off = pct ?? (was ? discountPct(price, was) : null);
@@ -36,6 +40,15 @@ export function PriceTag({
           <AppText style={styles.shekel}>₪</AppText> {price}
         </AppText>
         {was && <AppText style={styles.stageWas}>{formatPrice(was)}</AppText>}
+      </View>
+    );
+  }
+
+  if (variant === 'line') {
+    return (
+      <View style={styles.line} accessible accessibilityLabel={spoken}>
+        {was && <AppText style={styles.lineWas}>{formatPrice(was)}</AppText>}
+        <AppText style={[styles.linePrice, struck && styles.lineStruck]}>{formatPrice(price)}</AppText>
       </View>
     );
   }
@@ -68,4 +81,8 @@ const styles = StyleSheet.create({
   badge: { backgroundColor: colors.ribbonNew, borderRadius: radius.pill, paddingHorizontal: space[2] },
   badgeText: { ...font(600), fontSize: 12, lineHeight: 18, color: colors.onRibbon },
   price: { ...font(600), fontSize: 22, lineHeight: 22 * 1.2, color: colors.ink },
+  line: { gap: 2, alignItems: 'flex-end', minWidth: 64 },
+  lineWas: { fontSize: 12, lineHeight: 16, color: colors.inkMuted, textDecorationLine: 'line-through' },
+  linePrice: { ...font(600), fontSize: 15, lineHeight: 18, color: colors.ink },
+  lineStruck: { color: colors.inkMuted, textDecorationLine: 'line-through' },
 });

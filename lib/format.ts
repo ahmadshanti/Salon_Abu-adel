@@ -31,6 +31,13 @@ export function productImageSrc(path: string | null, size: 'sm' | 'lg' = 'lg'): 
   return `${SUPABASE_URL}/storage/v1/object/public/products/${file}`;
 }
 
+/** «أ، ب وج»: a list joined the Arabic way. */
+export function joinAnd(items: string[]) {
+  if (items.length === 0) return 'النسخة';
+  if (items.length === 1) return items[0];
+  return `${items.slice(0, -1).join('، ')} و${items[items.length - 1]}`;
+}
+
 /** «منتج واحد»، «منتجان»، «3 منتجات»، «11 منتجاً». */
 export function productCount(n: number) {
   if (n === 1) return 'منتج واحد';
@@ -53,7 +60,3 @@ export function ribbonOf(
   if (isNew) return { kind: 'new', text: 'جديد' };
   return null;
 }
-
-/** The product's page on the website («اطلب»: ordering stays there for now); `sku` opens it on that variant. */
-export const productPageUrl = (slug: string, sku?: string | null) =>
-  `${SITE_URL}/p/${encodeURIComponent(slug)}${sku ? `?v=${encodeURIComponent(sku)}` : ''}`;

@@ -2,12 +2,12 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { memo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { openProductPage } from '../../lib/browser';
-import { productImageSrc, ribbonOf } from '../../lib/format';
+import { joinAnd, productImageSrc, ribbonOf } from '../../lib/format';
 import type { ProductCard as Card } from '../../lib/queries';
 import { colors, font, radius, space, stageMultiply, TOUCH } from '../../lib/theme';
 import { AppText } from '../AppText';
 import { BrandMark } from '../brand/BrandMark';
+import { AddToOrderButton, cartSquare } from '../cart/AddToOrderButton';
 import { CartPlusIcon } from '../icons';
 import { PriceTag } from './PriceTag';
 
@@ -18,14 +18,16 @@ import { PriceTag } from './PriceTag';
     photo ground disappears; out of stock dims the photo only (0.45). The ribbon across the top right corner:
     «‎-X%» in `sale` or «جديد» in `ribbonNew`, white text, the discount wins;
   - the price (bold green, ₪ smaller, the old price struck beside it), the name (two lines at most);
-  - at the bottom the size («100 مل») and the small dark square: on the website «أضف للطلب»; here «اطلب», which opens
-    the product's page on adlisalon.com. Out of stock: disabled.
+  - at the bottom the size («100 مل») and the small dark square «أضف للطلب» (AddToOrderButton variant="icon"): it
+    adds the product's one variant to the cart; a product with options says «اختر …» and opens its page (the choice
+    is made there); out of stock: disabled «نفدت الكمية».
   The small photo (.sm.webp) in lists. A tap on the card opens the product page in the app.
 */
 export const ProductCard = memo(function ProductCard({ product }: { product: Card }) {
   const out = product.stock_state === 'out';
   const src = productImageSrc(product.image_path, 'sm');
   const ribbon = ribbonOf(product, product.is_new);
+  const v = product.only_variant;
   const open = () => router.push({ pathname: '/product/[slug]', params: { slug: product.slug } });
 
   return (
@@ -70,17 +72,44 @@ export const ProductCard = memo(function ProductCard({ product }: { product: Car
         </AppText>
         <View style={styles.foot}>
           <AppText style={styles.size}>{product.volume_ml ? `${product.volume_ml} مل` : ''}</AppText>
-          <Pressable
-            onPress={() => openProductPage(product.slug)}
-            disabled={out}
-            hitSlop={(TOUCH - 40) / 2}
-            accessibilityRole="button"
-            accessibilityLabel={out ? 'نفدت الكمية' : `اطلب ${product.name_ar}`}
-            accessibilityState={{ disabled: out }}
-            style={({ pressed }) => [styles.cartBtn, pressed && styles.cartPressed, out && styles.cartDisabled]}
-          >
-            <CartPlusIcon size={20} color={colors.ground} />
-          </Pressable>
+          {v ? (
+            <AddToOrderButton
+              variant="icon"
+              outOfStock={out}
+              product={{
+                id: v.id,
+                slug: product.slug,
+                sku: v.sku,
+                name_ar: product.name_ar,
+                variant_name_ar: v.label_ar,
+                volume_ml: product.volume_ml,
+                price_ils: v.price_ils,
+                compare_at_ils: v.compare_at_ils,
+                image_path: product.image_path,
+              }}
+            />
+          ) : out ? (
+            <View
+              accessible
+              accessibilityRole="button"
+              accessibilityLabel="نفدت الكمية"
+              accessibilityState={{ disabled: true }}
+              style={[cartSquare.square, styles.cartDisabled]}
+            >
+              <CartPlusIcon size={20} color={colors.ground} />
+            </View>
+          ) : (
+            // Options (size, colour) are chosen on the product's page.
+            <Pressable
+              onPress={open}
+              hitSlop={(TOUCH - 40) / 2}
+              accessibilityRole="link"
+              accessibilityLabel={`اختر ${joinAnd(product.option_names)}`}
+              style={({ pressed }) => [cartSquare.square, pressed && styles.cartPressed]}
+            >
+              <CartPlusIcon size={20} color={colors.ground} />
+            </Pressable>
+          )}
         </View>
       </View>
     </Pressable>
@@ -122,14 +151,6 @@ const styles = StyleSheet.create({
     paddingTop: space[1],
   },
   size: { fontSize: 13, lineHeight: 18, color: colors.inkMuted },
-  cartBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: radius.md - space[1],
-    backgroundColor: colors.ink,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   cartPressed: { backgroundColor: colors.accent, transform: [{ scale: 0.94 }] },
   cartDisabled: { opacity: 0.35 },
 });

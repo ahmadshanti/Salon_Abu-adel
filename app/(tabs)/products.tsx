@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText } from '../../components/AppText';
 import { Button } from '../../components/Button';
 import { SiteFooter } from '../../components/SiteFooter';
+import { CartButton } from '../../components/cart/CartButton';
 import { CategoryChips, type Chip } from '../../components/products/CategoryChips';
 import { ProductCard } from '../../components/products/ProductCard';
 import { getCatalog } from '../../lib/data';
@@ -53,7 +54,10 @@ export default function ProductsScreen() {
     catalog.state === 'ready' ? catalog.data.products.filter((p) => !chosen || p.category_id === chosen) : [];
 
   const header = (
-    <View style={[styles.header, { paddingTop: insets.top + space[6] }]}>
+    <View style={[styles.header, { paddingTop: insets.top + space[2] }]}>
+      <View style={styles.bar}>
+        <CartButton />
+      </View>
       <View style={styles.titles}>
         <AppText style={type.displayLg} accessibilityRole="header">
           {category?.name_ar ?? 'كل المنتجات'}
@@ -104,6 +108,8 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ground },
   content: { flexGrow: 1 },
   header: { gap: space[4], paddingBottom: space[6] },
+  // The cart at the inline end (the left in Arabic), where the website's header has its bottle.
+  bar: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: space[2] },
   titles: { gap: space[1], paddingHorizontal: space[4] },
   muted: { color: colors.inkMuted },
   // The website's shelf on a phone: two columns, 16px between them, 32px between rows.

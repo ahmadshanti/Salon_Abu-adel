@@ -1,18 +1,20 @@
 import type { PlacedBooking } from './bookings';
 import { SITE_URL } from './config';
 import { PHONE_MESSAGES } from './phone';
+import type { PlacedOrder } from './whatsapp';
 import { supabase } from './supabase';
 
 /*
-  The website's four mobile endpoints, in one place. They are being added to the website now: this follows the agreed
+  The website's five mobile endpoints, in one place. They are being added to the website now: this follows the agreed
   contract and is the one file to adjust once ../Adli/docs/MOBILE-API.md exists.
 
     POST /api/mobile/auth/sign-in    { phone, password }                         → 200 tokens
     POST /api/mobile/auth/sign-up    { fullName, phone, password, email? }       → 201 tokens
+    POST /api/mobile/orders          { idempotencyKey, name, area, phone, items: [{variantId, qty}] }  → 201 the order
     POST /api/mobile/bookings        { idempotencyKey, serviceId, barberId, startsAt, name, phone }  → 201 the booking
     POST /api/mobile/account/delete  { confirm: true }                           → 200 { deleted: true }
 
-  All JSON. Signed-in calls send `Authorization: Bearer <access_token>` from the Supabase session. The tokens from
+  All JSON. Signed-in calls send (orders: only when signed in; a guest orders too) `Authorization: Bearer <access_token>` from the Supabase session. The tokens from
   sign-in / sign-up go to supabase.auth.setSession(), so the app's client holds the session from then on.
   Every refusal is mapped to the website's Arabic words; `network` means the request didn't come back.
 */
@@ -112,6 +114,60 @@ export async function signUp(input: {
     return (await startSession(answer)) ? { ok: true } : { ok: false, error: 'failed' };
   }
   return { ok: false, error: errorOf(answer, SIGN_UP_ERRORS) };
+}
+
+/* ---------- Orders (website: POST /api/orders, src/app/api/orders/route.ts) ---------- */
+
+/** The route's refusals (its OrderError). */
+export type OrderRefusal =
+  | { error: 'invalid'; field?: 'name' | 'phone' | 'items' }
+  /** `id` is the variant id; `name_ar` is the product with its variant («طاقية أسود، مقاس L»). */
+  | { error: 'unavailable'; products: { id: string; name_ar: string | null }[] }
+  | { error: 'rate_limited' }
+  /** The salon blocked this account; ordering signed out (as a guest) still works. */
+  | { error: 'blocked' }
+  | { error: 'failed' }
+  | { error: 'network' };
+
+export type OrderResult = { ok: true; order: PlacedOrder } | ({ ok: false } & OrderRefusal);
+
+/**
+ * Places the order through the website (place_order with the server's secret; prices recomputed there). The body is
+ * exactly the website's /api/orders body. `idempotencyKey`: one per checkout attempt (the order sheet keeps it), so a
+ * retry never orders twice. `phone`: the full form (+9705… / +9725…). The Bearer token only when signed in, so the
+ * order is saved to the account (orders.user_id); a guest's stays without one.
+ */
+export async function placeOrder(input: {
+  idempotencyKey: string;
+  name: string;
+  area: string;
+  phone: string;
+  items: { variantId: string; qty: number }[];
+}): Promise<OrderResult> {
+  const token = await accessToken();
+  const answer = await post('/api/mobile/orders', input, token ?? undefined);
+  if (answer.status === 0) return { ok: false, error: 'network' };
+  const body = answer.body as Record<string, unknown> | null;
+  if ((answer.status === 201 || answer.status === 200) && body && typeof body.code === 'string') {
+    return { ok: true, order: body as unknown as PlacedOrder };
+  }
+  switch (body?.error) {
+    case 'unavailable':
+      return {
+        ok: false,
+        error: 'unavailable',
+        products: Array.isArray(body.products) ? (body.products as { id: string; name_ar: string | null }[]) : [],
+      };
+    case 'invalid': {
+      const field = body.field;
+      return { ok: false, error: 'invalid', field: field === 'name' || field === 'phone' || field === 'items' ? field : undefined };
+    }
+    case 'rate_limited':
+    case 'blocked':
+      return { ok: false, error: body.error };
+    default:
+      return { ok: false, error: 'failed' };
+  }
 }
 
 /* ---------- Booking ---------- */

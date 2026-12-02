@@ -7,11 +7,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText } from '../../components/AppText';
 import { Button } from '../../components/Button';
 import { SiteFooter } from '../../components/SiteFooter';
+import { AddToOrderButton } from '../../components/cart/AddToOrderButton';
+import { CartButton } from '../../components/cart/CartButton';
 import { BrandMark } from '../../components/brand/BrandMark';
 import { BundleContents } from '../../components/products/BundleContents';
 import { PriceTag } from '../../components/products/PriceTag';
 import { VariantPicker } from '../../components/products/VariantPicker';
-import { openProductPage } from '../../lib/browser';
 import { getProduct } from '../../lib/data';
 import { metaLine, productImageSrc } from '../../lib/format';
 import { initialVariant, type ProductDetail, type Variant } from '../../lib/queries';
@@ -21,8 +22,8 @@ import { colors, font, radius, space, TOUCH, type } from '../../lib/theme';
 /*
   One product, the website's /p/[slug] (ProductView + ProductPurchase) for a phone: the large photo in its ring frame
   with the colour seal in the corner, the name and the meta line, the description, a bundle's contents, the options,
-  the price of the chosen variant and «اطلب», which opens this product's page on adlisalon.com on that variant (the
-  order is placed there). Out of stock: «نفدت الكمية», disabled, as on the website.
+  the price of the chosen variant and «أضف للطلب» (the website's ProductPurchase). Out of stock: «نفدت الكمية»,
+  disabled, as on the website. The bar: back, and the cart with its count.
 */
 
 type Load = { state: 'loading' } | { state: 'ready'; data: ProductDetail } | { state: 'missing' } | { state: 'error' };
@@ -64,6 +65,7 @@ export default function ProductScreen() {
           {/* RTL: back points right. */}
           <ArrowRight size={24} color={colors.ink} />
         </Pressable>
+        <CartButton />
       </View>
       <ScrollView
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom }]}
@@ -147,15 +149,20 @@ function ProductBody({ product, selected, onSelect }: { product: ProductDetail; 
       <View style={styles.purchase}>
         <PriceTag price={selected.price_ils} compareAt={selected.compare_at_ils} />
         {selected.stock_state === 'low' && <AppText style={styles.low}>كمية محدودة</AppText>}
-        {out ? (
-          <Button variant="primary" disabled onPress={() => {}}>
-            نفدت الكمية
-          </Button>
-        ) : (
-          <Button variant="primary" onPress={() => openProductPage(product.slug, selected.sku)}>
-            اطلب
-          </Button>
-        )}
+        <AddToOrderButton
+          outOfStock={out}
+          product={{
+            id: selected.id,
+            slug: product.slug,
+            sku: selected.sku,
+            name_ar: product.name_ar,
+            variant_name_ar: selected.label_ar,
+            volume_ml: product.volume_ml,
+            price_ils: selected.price_ils,
+            compare_at_ils: selected.compare_at_ils,
+            image_path: product.image_path,
+          }}
+        />
       </View>
 
       <AppText style={[type.caption, styles.muted]}>
@@ -167,7 +174,13 @@ function ProductBody({ product, selected, onSelect }: { product: ProductDetail; 
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ground },
-  bar: { paddingHorizontal: space[2], backgroundColor: colors.ground },
+  bar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: space[2],
+    backgroundColor: colors.ground,
+  },
   backBtn: { width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' },
   content: { flexGrow: 1 },
   body: { gap: space[6], paddingHorizontal: space[4], paddingTop: space[2], paddingBottom: space[12] },

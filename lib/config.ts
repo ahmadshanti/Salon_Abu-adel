@@ -9,7 +9,7 @@ export const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL ?? 'https://hdk
 export const SUPABASE_KEY =
   process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? 'sb_publishable_-vjxq1Kh1naaCWu_DgIX3A_-6Sk6uk2';
 
-/** The website: the /api/mobile/* endpoints and the product pages («اطلب»). No trailing slash. */
+/** The website: the /api/mobile/* endpoints (orders, bookings, accounts). No trailing slash. */
 export const SITE_URL = (process.env.EXPO_PUBLIC_API_URL ?? 'https://adlisalon.com').replace(/\/+$/, '');
 
 /**
