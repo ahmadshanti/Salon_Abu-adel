@@ -1,23 +1,24 @@
 import { Tabs } from 'expo-router';
 import { CalendarDays, Home, ShoppingBag, User, type LucideIcon } from 'lucide-react-native';
-
-const GREEN = '#3E7A5A';
-const MUTED = '#6B6B6B';
+import { colors, font } from '../../lib/theme';
 
 function icon(Icon: LucideIcon) {
   return ({ focused }: { focused: boolean }) => (
-    <Icon size={22} color={focused ? GREEN : MUTED} strokeWidth={focused ? 2 : 1.5} />
+    <Icon size={22} color={focused ? colors.accentInk : colors.inkMuted} strokeWidth={focused ? 2 : 1.5} />
   );
 }
 
+/** The four tabs, right to left: الرئيسية first. Green for the chosen one (red is for booking buttons only). */
 export default function TabsLayout() {
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: GREEN,
-        tabBarInactiveTintColor: MUTED,
-        tabBarStyle: { backgroundColor: '#FFFFFF' },
+        tabBarActiveTintColor: colors.accentInk,
+        tabBarInactiveTintColor: colors.inkMuted,
+        tabBarStyle: { backgroundColor: colors.ground, borderTopColor: colors.line },
+        tabBarLabelStyle: { ...font(500), fontSize: 12, lineHeight: 18 },
+        sceneStyle: { backgroundColor: colors.ground },
       }}
     >
       <Tabs.Screen name="index" options={{ title: 'الرئيسية', tabBarIcon: icon(Home) }} />

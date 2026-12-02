@@ -1,13 +1,45 @@
+import {
+  ReadexPro_300Light,
+  ReadexPro_400Regular,
+  ReadexPro_500Medium,
+  ReadexPro_600SemiBold,
+  ReadexPro_700Bold,
+  useFonts,
+} from '@expo-google-fonts/readex-pro';
 import { Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
+import { View } from 'react-native';
+import { colors } from '../lib/theme';
 
-// Customer app: every screen can be browsed signed out. Only the booking
-// confirmation and the signed-in part of «حسابي» ask for an account.
+// The splash (the seal on white, app.json) stays until Readex Pro is loaded, so no text shows in another font.
+SplashScreen.preventAutoHideAsync().catch(() => {});
+
+/*
+  Customer app: every screen can be browsed signed out. Only the booking confirmation and the signed-in part of
+  «حسابي» ask for an account. Arabic, right to left: forcesRTL in app.json (expo-localization) and `direction: 'rtl'`
+  here, so the layout is right to left even where the app config isn't applied (Expo Go).
+*/
 export default function RootLayout() {
+  const [loaded, error] = useFonts({
+    ReadexPro_300Light,
+    ReadexPro_400Regular,
+    ReadexPro_500Medium,
+    ReadexPro_600SemiBold,
+    ReadexPro_700Bold,
+  });
+  const ready = loaded || !!error;
+
+  useEffect(() => {
+    if (ready) SplashScreen.hideAsync().catch(() => {});
+  }, [ready]);
+
+  if (!ready) return null;
   return (
-    <>
+    <View style={{ flex: 1, direction: 'rtl', backgroundColor: colors.ground }}>
       <StatusBar style="dark" />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#FFFFFF' } }} />
-    </>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.ground } }} />
+    </View>
   );
 }
