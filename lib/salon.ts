@@ -29,6 +29,14 @@ export const SALON = {
   instagram: 'https://www.instagram.com/adli_for_men/' as string | null,
 };
 
+/** The salon's return policy, one line (the product page): an exchange only, at the salon, the box still sealed, at the
+ *  customer's cost. */
+const RETURN_DAYS = 3;
+export const RETURNS = {
+  days: RETURN_DAYS,
+  text: `الاستبدال خلال ${RETURN_DAYS} أيام في الصالون إذا كانت العلبة مسكّرة، والتكلفة عليك.`,
+};
+
 /* ---------- Display ---------- */
 
 export const DAY_NAMES: Record<Weekday, string> = {

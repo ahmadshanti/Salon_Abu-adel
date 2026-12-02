@@ -41,6 +41,14 @@ export const colors = {
   onRibbon: '#FFFFFF',
 } as const;
 
+/**
+ * The card photo's blend with the stage. The website multiplies the photo into `stage` (mix-blend-mode: multiply), so a
+ * white photo ground takes the stage's colour. React Native has no blend modes; multiplying by a constant colour is the
+ * same as laying this colour over the photo at this opacity: white becomes #F3F5F3 (the stage), black stays black, and
+ * every other colour darkens by ≈4.5%, as the multiply would.
+ */
+export const stageMultiply = { color: '#002A00', opacity: 1 - 243 / 255 } as const;
+
 /** The green band: the same green in both themes, white text. */
 export const band = {
   ground: '#3E7A5A',

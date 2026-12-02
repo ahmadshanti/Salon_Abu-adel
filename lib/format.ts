@@ -1,4 +1,4 @@
-import { SUPABASE_URL } from './config';
+import { SITE_URL, SUPABASE_URL } from './config';
 
 /* Ported from the website's src/lib/format.ts: prices, discounts and product photo URLs. */
 
@@ -38,3 +38,22 @@ export function productCount(n: number) {
   if (n <= 10) return `${n} منتجات`;
   return `${n} منتجاً`;
 }
+
+/** Card / product meta line: family (or the category name), then volume. */
+export function metaLine(family: string | null, categoryName: string | undefined, volumeMl: number | null) {
+  return [family ?? categoryName, volumeMl ? `${volumeMl} مل` : null].filter(Boolean).join('، ');
+}
+
+/** The card's corner ribbon: «‎-X%» (the discount wins; «حتى» when the prices vary) or «جديد». */
+export function ribbonOf(
+  view: { discount_pct: number | null; price_varies: boolean; compare_at_ils: number | null },
+  isNew: boolean | undefined,
+): { kind: 'off' | 'new'; text: string } | null {
+  if (view.discount_pct) return { kind: 'off', text: `${view.price_varies && !view.compare_at_ils ? 'حتى ' : ''}‎-${view.discount_pct}%` };
+  if (isNew) return { kind: 'new', text: 'جديد' };
+  return null;
+}
+
+/** The product's page on the website («اطلب»: ordering stays there for now); `sku` opens it on that variant. */
+export const productPageUrl = (slug: string, sku?: string | null) =>
+  `${SITE_URL}/p/${encodeURIComponent(slug)}${sku ? `?v=${encodeURIComponent(sku)}` : ''}`;

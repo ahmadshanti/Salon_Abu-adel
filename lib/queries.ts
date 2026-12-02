@@ -105,7 +105,12 @@ export type ProductCard = {
   /** «المقاس», «اللون»: chosen on the product page (on the website, from «اطلب»). */
   option_names: string[];
   created_at: string;
+  /** Added within NEW_DAYS: the «جديد» ribbon (a discount's ribbon wins). */
+  is_new: boolean;
 };
+
+/** «جديد»: products added within this many days (the website's NEW_DAYS). */
+export const NEW_DAYS = 30;
 
 export type Catalog = { categories: Category[]; products: ProductCard[] };
 
@@ -179,6 +184,7 @@ export async function getCatalog(db: Db): Promise<Catalog | null> {
   const availabilityMap = new Map((availability.data as Availability[]).map((a) => [a.variant_id, a]));
   const priceMap = new Map((prices.data as PriceRow[]).map((r) => [r.variant_id, r]));
 
+  const newSince = Date.now() - NEW_DAYS * 86_400_000;
   // Only products in an active category; grouped by category order, then product sort.
   const rank = new Map(categories.data.map((c, i) => [c.id, i]));
   const cards: ProductCard[] = rows
@@ -209,9 +215,172 @@ export async function getCatalog(db: Db): Promise<Catalog | null> {
           : 'out',
         option_names: [...p.product_options].sort(bySort).map((o) => o.name_ar),
         created_at: p.created_at,
+        is_new: Date.parse(p.created_at) >= newSince,
       };
     });
   return { categories: categories.data as Category[], products: cards };
+}
+
+/** The categories that have a product on the shop, with how many, in their order (the website's categoryTiles). */
+export function categoryTiles({ categories, products }: Catalog): (Category & { count: number })[] {
+  const count = new Map<string, number>();
+  for (const p of products) count.set(p.category_id, (count.get(p.category_id) ?? 0) + 1);
+  return categories.flatMap((c) => (count.get(c.id) ? [{ ...c, count: count.get(c.id)! }] : []));
+}
+
+/* ---------- One product (website: loadProduct in src/lib/catalog.ts) ---------- */
+
+export type OptionValue = { id: string; label_ar: string; hex: string | null };
+export type ProductOption = { id: string; name_ar: string; kind: 'size' | 'color' | 'text'; values: OptionValue[] };
+
+export type Variant = {
+  id: string;
+  sku: string;
+  option_value_ids: string[];
+  /** «أسود، مقاس L»; null for a product's default variant. */
+  label_ar: string | null;
+  /** The price now (a running campaign's, when there is one). */
+  price_ils: number;
+  /** The price before it, only when it is above price_ils. */
+  compare_at_ils: number | null;
+  stock_state: StockState;
+};
+
+export type BundleLine = { qty: number; slug: string | null; name_ar: string; label_ar: string | null; unit_price_ils: number };
+
+export type ProductDetail = Omit<ProductCard, 'option_names' | 'is_new'> & {
+  description_ar: string | null;
+  category: { slug: string; name_ar: string } | null;
+  options: ProductOption[];
+  variants: Variant[];
+  /** Bundles only: what is inside, with each piece's own price. */
+  bundle: BundleLine[] | null;
+};
+
+/** The variant a product page opens on: the first in stock, otherwise the first. */
+export const initialVariant = (product: ProductDetail): Variant | undefined =>
+  product.variants.find((v) => v.stock_state !== 'out') ?? product.variants[0];
+
+async function bundleLines(db: Db, bundleId: string): Promise<BundleLine[] | null> {
+  const { data, error } = await db
+    .from('bundle_items')
+    .select(
+      'qty, sort, variant_id, variant:product_variants!bundle_items_variant_id_fkey (price_ils, product:products!product_variants_product_id_fkey (slug, name_ar, price_ils))',
+    )
+    .eq('bundle_product_id', bundleId)
+    .order('sort');
+  if (error) {
+    logError('bundle_items', error);
+    return null;
+  }
+  type Row = {
+    qty: number; variant_id: string;
+    variant: { price_ils: number | null; product: { slug: string; name_ar: string; price_ils: number } | null } | null;
+  };
+  const rows = data as unknown as Row[];
+  const labels = rows.length
+    ? await db.from('variant_availability').select('variant_id, label_ar').in('variant_id', rows.map((r) => r.variant_id))
+    : { data: [], error: null };
+  if (labels.error) {
+    logError('bundle labels', labels.error);
+    return null;
+  }
+  const labelById = new Map((labels.data as { variant_id: string; label_ar: string | null }[]).map((l) => [l.variant_id, l.label_ar]));
+  // A piece hidden from the public still shows as a line; the bundle is «نفدت» anyway.
+  return rows.map((r) => ({
+    qty: r.qty,
+    slug: r.variant?.product?.slug ?? null,
+    name_ar: r.variant?.product?.name_ar ?? 'قطعة غير متوفرة حالياً',
+    label_ar: labelById.get(r.variant_id) ?? null,
+    unit_price_ils: r.variant ? (r.variant.price_ils ?? r.variant.product?.price_ils ?? 0) : 0,
+  }));
+}
+
+/** One active product with its options, variants and (for a bundle) contents. 'missing' when there is no such product. */
+export async function getProduct(db: Db, slug: string): Promise<ProductDetail | 'missing' | null> {
+  const { data, error } = await db
+    .from('products')
+    .select(
+      `${PRODUCT_COLUMNS}, description_ar, category:categories (slug, name_ar),
+       product_variants!product_variants_product_id_fkey (id, sku, option_value_ids, price_ils, compare_at_price_ils, is_active, sort),
+       product_options (id, name_ar, kind, sort, product_option_values (id, label_ar, hex, sort))`,
+    )
+    .eq('slug', slug)
+    .eq('is_active', true)
+    .maybeSingle();
+  if (error) {
+    logError('product', error);
+    return null;
+  }
+  if (!data) return 'missing';
+
+  type RawFull = RawVariant & { sku: string; option_value_ids: string[] };
+  type Row = {
+    id: string; slug: string; name_ar: string; family_ar: string | null; price_ils: number; volume_ml: number | null;
+    image_path: string | null; category_id: string; kind: 'simple' | 'bundle'; created_at: string; description_ar: string | null;
+    category: { slug: string; name_ar: string } | null; product_variants: RawFull[];
+    product_options: { id: string; name_ar: string; kind: ProductOption['kind']; sort: number; product_option_values: (OptionValue & { sort: number })[] }[];
+  };
+  const p = data as unknown as Row;
+  const variantIds = p.product_variants.map((v) => v.id);
+  const [availability, prices, bundle] = await Promise.all([
+    db.from('variant_availability').select('variant_id, stock_state, label_ar').eq('product_id', p.id),
+    variantIds.length
+      ? db.rpc('catalog_variant_prices').select('variant_id, list_price_ils, compare_at_ils, price_now_ils').in('variant_id', variantIds)
+      : Promise.resolve({ data: [], error: null }),
+    p.kind === 'bundle' ? bundleLines(db, p.id) : Promise.resolve(null),
+  ]);
+  if (availability.error || prices.error || (p.kind === 'bundle' && bundle === null)) {
+    if (availability.error || prices.error) logError('product details', (availability.error ?? prices.error)!);
+    return null;
+  }
+  const availabilityMap = new Map(
+    (availability.data as (Availability & { label_ar: string | null })[]).map((a) => [a.variant_id, a]),
+  );
+  const priceMap = new Map((prices.data as PriceRow[]).map((r) => [r.variant_id, r]));
+  const priced = variantPrices(p.product_variants, p.price_ils, availabilityMap, priceMap);
+  const raw = p.product_variants.filter((v) => v.is_active && availabilityMap.has(v.id)).sort(bySort);
+  const variants: Variant[] = raw.map((v, i) => ({
+    id: v.id,
+    sku: v.sku,
+    option_value_ids: v.option_value_ids,
+    label_ar: availabilityMap.get(v.id)!.label_ar,
+    price_ils: priced[i].price,
+    compare_at_ils: priced[i].compare,
+    stock_state: priced[i].state,
+  }));
+  const all = variants.map((v) => v.price_ils);
+  const varies = new Set(all).size > 1;
+  const discounts = variants.flatMap((v) => (v.compare_at_ils && v.compare_at_ils > v.price_ils ? [discountPct(v.price_ils, v.compare_at_ils)] : []));
+
+  return {
+    id: p.id,
+    slug: p.slug,
+    name_ar: p.name_ar,
+    family_ar: p.family_ar,
+    volume_ml: p.volume_ml,
+    image_path: p.image_path,
+    category_id: p.category_id,
+    kind: p.kind,
+    created_at: p.created_at,
+    description_ar: p.description_ar,
+    category: p.category,
+    price_ils: all.length ? Math.min(...all) : p.price_ils,
+    price_varies: varies,
+    compare_at_ils: varies ? null : (variants.find((v) => v.compare_at_ils)?.compare_at_ils ?? null),
+    discount_pct: discounts.length ? Math.max(...discounts) : null,
+    stock_state: variants.length
+      ? variants.reduce<StockState>((best, v) => (STATE_RANK[v.stock_state] < STATE_RANK[best] ? v.stock_state : best), 'out')
+      : 'out',
+    options: [...p.product_options].sort(bySort).map((o) => ({
+      id: o.id,
+      name_ar: o.name_ar,
+      kind: o.kind,
+      values: [...o.product_option_values].sort(bySort).map(({ id, label_ar, hex }) => ({ id, label_ar, hex })),
+    })),
+    variants,
+    bundle,
+  };
 }
 
 /* ---------- Booking: free times (website: src/app/(site)/booking/actions.ts) ---------- */

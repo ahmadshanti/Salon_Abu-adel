@@ -7,6 +7,7 @@ export const getWeek = () => q.getWeek(supabase);
 export const getServices = () => q.getServices(supabase);
 export const getBarbers = () => q.getBarbers(supabase);
 export const getCatalog = () => q.getCatalog(supabase);
+export const getProduct = (slug: string) => q.getProduct(supabase, slug);
 export const getAvailability = (serviceId: string, barberId: string) => q.getAvailability(supabase, serviceId, barberId);
 
 export const getMyProfile = (userId: string) => q.getMyProfile(supabase, userId);
