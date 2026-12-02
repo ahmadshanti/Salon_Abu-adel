@@ -1,35 +1,34 @@
 import { Image } from 'expo-image';
 import { X } from 'lucide-react-native';
-import { useRef, useState } from 'react';
-import { FlatList, Modal, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
+import { useState } from 'react';
+import { Modal, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, {
   Extrapolation,
   interpolate,
+  useAnimatedScrollHandler,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
-  withSpring,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 import { haptics } from '../../lib/haptics';
 import type { GalleryItem } from '../../lib/queries';
-import { colors, motion, radius, space, TOUCH, ui } from '../../lib/theme';
+import { colors, radius, space, TOUCH, ui } from '../../lib/theme';
 import { PressableScale } from '../ui/PressableScale';
 import { Text } from '../ui/Text';
 import { GalleryVideo } from './GalleryVideo';
 
 /*
-  «زباينا المرتّبين» full screen (the website's ReelViewer, for a phone): one item per screen on the dark media ground,
-  a swipe goes to the next or the one before (paging, right to left), the current video plays on a loop (silent).
-  «3 / 5» at the top, western digits like the prices; × closes, and so does a pull down: past a quarter of the screen
-  it closes, on the way the item follows the finger and shrinks; let go before that and it springs back. A selection
-  haptic on each new item.
+  «زباينا المرتّبين» full screen, the website's ReelViewer for a phone: one item per screen on the dark media ground,
+  moving up and down like reels: a swipe up is the next item, down the one before, the finger followed one to one with
+  the system's paging (past the last item the list gives and springs back). The current video plays on a loop
+  (silent). «3 / 5» at the top, western digits like the prices; × closes, and on the first item so does a pull down:
+  the item shrinks a little and the ground fades as it comes; past CLOSE_PULL it closes when let go, before that it
+  springs back (the list's own bounce). A selection haptic on each new item.
 */
 
-const CLOSE_SHARE = 0.25;
-const CLOSE_SPEED = 1000;
+const CLOSE_PULL = 110;
 
 export function GalleryViewer({
   items,
@@ -45,77 +44,70 @@ export function GalleryViewer({
   const insets = useSafeAreaInsets();
   const reduce = useReducedMotion();
   const [at, setAt] = useState(start ?? 0);
-  const list = useRef<FlatList<GalleryItem>>(null);
-  const drag = useSharedValue(0);
+  const pull = useSharedValue(0);
 
   const close = () => onClose(at);
+  const closeFirst = () => onClose(0);
+  const settle = (next: number) => {
+    if (next === at || next < 0 || next >= items.length) return;
+    haptics.selection();
+    setAt(next);
+  };
 
-  const pull = usePanGesture({
-    activeOffsetY: space[4],
-    failOffsetX: [-space[4], space[4]],
-    onUpdate: (e) => {
-      'worklet';
-      drag.value = Math.max(0, e.translationY);
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (e) => {
+      // Above the first item (iOS's bounce): how far it is pulled down.
+      pull.value = Math.max(0, -e.contentOffset.y);
     },
-    onDeactivate: (e) => {
-      'worklet';
-      if (e.translationY > height * CLOSE_SHARE || e.velocityY > CLOSE_SPEED) scheduleOnRN(close);
-      else drag.value = withSpring(0, motion.spring);
+    onEndDrag: (e) => {
+      if (-e.contentOffset.y > CLOSE_PULL) scheduleOnRN(closeFirst);
+    },
+    onMomentumEnd: (e) => {
+      scheduleOnRN(settle, Math.round(e.contentOffset.y / height));
     },
   });
 
-  const frame = useAnimatedStyle(() => {
-    const scale = reduce ? 1 : interpolate(drag.value, [0, height], [1, 0.85], Extrapolation.CLAMP);
-    return {
-      transform: [{ translateY: reduce ? 0 : drag.value }, { scale }],
-      borderRadius: interpolate(drag.value, [0, height * CLOSE_SHARE], [0, radius.lg + space[2]], Extrapolation.CLAMP),
-    };
-  });
+  const frame = useAnimatedStyle(() => ({
+    transform: [{ scale: reduce ? 1 : interpolate(pull.value, [0, height], [1, 0.85], Extrapolation.CLAMP) }],
+    borderRadius: interpolate(pull.value, [0, CLOSE_PULL], [0, radius.lg + space[2]], Extrapolation.CLAMP),
+  }));
   const ground = useAnimatedStyle(() => ({
-    opacity: interpolate(drag.value, [0, height * CLOSE_SHARE * 1.5], [1, 0.3], Extrapolation.CLAMP),
+    opacity: interpolate(pull.value, [0, CLOSE_PULL * 2], [1, 0.3], Extrapolation.CLAMP),
   }));
 
   if (start === null) return null;
   return (
     <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={close}>
-      <GestureHandlerRootView style={styles.root}>
+      <View style={styles.root}>
         <Animated.View style={[StyleSheet.absoluteFill, styles.ground, ground]} />
-        <GestureDetector gesture={pull}>
-          <Animated.View style={[styles.frame, frame]}>
-            <FlatList
-              ref={list}
-              data={items}
-              keyExtractor={(i) => i.id}
-              horizontal
-              pagingEnabled
-              showsHorizontalScrollIndicator={false}
-              initialScrollIndex={start}
-              getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
-              onMomentumScrollEnd={(e) => {
-                const next = Math.round(Math.abs(e.nativeEvent.contentOffset.x) / width);
-                if (next !== at) {
-                  haptics.selection();
-                  setAt(next);
-                }
-              }}
-              renderItem={({ item, index }) => (
-                <View style={{ width, height }}>
-                  <Image
-                    source={item.kind === 'video' ? (item.poster ?? item.sm) : item.src}
-                    placeholder={item.sm}
-                    style={StyleSheet.absoluteFill}
-                    contentFit="contain"
-                    transition={150}
-                    cachePolicy="memory-disk"
-                    accessible
-                    accessibilityLabel={`${item.kind === 'video' ? 'فيديو' : 'صورة'} ${index + 1} من ${items.length}`}
-                  />
-                  {item.kind === 'video' && index === at && <GalleryVideo src={item.src} playing fit="contain" />}
-                </View>
-              )}
-            />
-          </Animated.View>
-        </GestureDetector>
+        <Animated.View style={[styles.frame, frame]}>
+          <Animated.FlatList
+            data={items}
+            keyExtractor={(i) => i.id}
+            pagingEnabled
+            showsVerticalScrollIndicator={false}
+            initialScrollIndex={start}
+            getItemLayout={(_, index) => ({ length: height, offset: height * index, index })}
+            onScroll={onScroll}
+            scrollEventThrottle={16}
+            windowSize={3}
+            renderItem={({ item, index }) => (
+              <View style={{ width, height }}>
+                <Image
+                  source={item.kind === 'video' ? (item.poster ?? item.sm) : item.src}
+                  placeholder={item.sm}
+                  style={StyleSheet.absoluteFill}
+                  contentFit="contain"
+                  transition={150}
+                  cachePolicy="memory-disk"
+                  accessible
+                  accessibilityLabel={`${item.kind === 'video' ? 'فيديو' : 'صورة'} ${index + 1} من ${items.length}`}
+                />
+                {item.kind === 'video' && index === at && <GalleryVideo src={item.src} playing fit="contain" />}
+              </View>
+            )}
+          />
+        </Animated.View>
 
         <View style={[styles.top, { paddingTop: insets.top + space[2] }]} pointerEvents="box-none">
           <View style={styles.counter}>
@@ -129,7 +121,7 @@ export function GalleryViewer({
             </View>
           </PressableScale>
         </View>
-      </GestureHandlerRootView>
+      </View>
     </Modal>
   );
 }

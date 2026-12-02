@@ -3,9 +3,10 @@ import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { countdownLine } from '../../lib/campaign';
 import type { Rail } from '../../lib/home-rails';
 import type { CampaignWindow, Category } from '../../lib/queries';
-import { colors, layout, space } from '../../lib/theme';
+import { colors, layout, radius, space, text } from '../../lib/theme';
 import { ProductCard } from '../products/ProductCard';
 import { useScreenMargin } from '../ui/Screen';
+import { Skeleton } from '../ui/Skeleton';
 import { Text } from '../ui/Text';
 import { SectionHeader } from './SectionHeader';
 
@@ -77,11 +78,43 @@ export function CampaignRail({
   );
 }
 
-function RailCards({ rail, categories, onDark }: { rail: Rail; categories: Category[]; onDark?: boolean }) {
+/**
+ * A card's width (about 2.3 in view: two whole ones and the edge of the next, so the row says it scrolls) and its
+ * height, fixed: the 4:5 photo and room for a two-line name, so a row is the same height loading and loaded.
+ */
+function useCardSize() {
   const margin = useScreenMargin();
   const { width } = useWindowDimensions();
-  // About 2.3 cards in view: two whole ones and the edge of the next, so the row says it scrolls.
   const card = Math.floor((width - margin - layout.cardGap * 2) / 2.3);
+  return { card, height: Math.round(card * 1.25) + CARD_BODY };
+}
+/** The card's text under its photo (ProductCard): the price, two lines of name, the size and the cart square. */
+const CARD_BODY = 140;
+
+/** A row's skeleton: the same title, cards of the same size. */
+export function ProductRailSkeleton({ title }: { title: string }) {
+  const margin = useScreenMargin();
+  const { card, height } = useCardSize();
+  return (
+    <View style={styles.section}>
+      <SectionHeader title={title} />
+      <View style={[styles.row, styles.skeletonRow, { paddingHorizontal: margin }]}>
+        {[0, 1, 2].map((i) => (
+          <View key={i} style={[styles.cell, { width: card }]}>
+            <View style={styles.captionLine}>
+              <Skeleton width="40%" height={text.caption.fontSize} />
+            </View>
+            <Skeleton width={card} height={height} style={styles.skeletonCard} />
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function RailCards({ rail, categories, onDark }: { rail: Rail; categories: Category[]; onDark?: boolean }) {
+  const margin = useScreenMargin();
+  const { card, height } = useCardSize();
   const nameById = new Map(categories.map((c) => [c.id, c.name_ar]));
   return (
     <ScrollView
@@ -96,7 +129,9 @@ function RailCards({ rail, categories, onDark }: { rail: Rail; categories: Categ
           <Text variant="caption" tone={onDark ? 'onAccent' : 'muted'} numberOfLines={1} importantForAccessibility="no">
             {nameById.get(p.category_id) ?? ' '}
           </Text>
-          <ProductCard product={p} />
+          <View style={{ height }}>
+            <ProductCard product={p} />
+          </View>
         </View>
       ))}
     </ScrollView>
@@ -109,4 +144,7 @@ const styles = StyleSheet.create({
   countdown: { opacity: 0.85 },
   row: { gap: layout.cardGap, paddingVertical: space[1] },
   cell: { gap: space[1] },
+  skeletonRow: { flexDirection: 'row', overflow: 'hidden' },
+  captionLine: { height: text.caption.lineHeight, justifyContent: 'center' },
+  skeletonCard: { borderRadius: radius.md, marginVertical: 0 },
 });

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { formatPrice } from '../../lib/format';
 import type { SalonService } from '../../lib/queries';
-import { hairline, layout, radius, space, ui } from '../../lib/theme';
+import { hairline, layout, radius, space, text, ui } from '../../lib/theme';
 import { Button } from '../ui/Button';
 import { ListGroup, ListRow } from '../ui/List';
 import { PressableScale } from '../ui/PressableScale';
@@ -18,21 +18,18 @@ import { SectionHeader } from './SectionHeader';
   «الكل» opens the whole price list in a sheet: the services, then the add-ons in their own group («إضافات تُطلب في
   الصالون مع خدمتك», the website's price board), and the red «احجز موعد» under them.
 */
-export function ServicesRow({ services }: { services: SalonService[] | null | 'loading' }) {
+export function ServicesRow({ services }: { services: SalonService[] }) {
   const margin = useScreenMargin();
   const [all, setAll] = useState(false);
-  const bookable = Array.isArray(services) ? services.filter((s) => s.bookable_online) : [];
-  const addons = Array.isArray(services) ? services.filter((s) => !s.bookable_online) : [];
+  const bookable = services.filter((s) => s.bookable_online);
+  const addons = services.filter((s) => !s.bookable_online);
   const book = () => router.navigate('/booking');
 
-  if (services === null) return null;
   return (
     <View style={styles.section}>
-      <SectionHeader title="الخدمات والأسعار" onAll={services === 'loading' ? undefined : () => setAll(true)} />
+      <SectionHeader title="الخدمات والأسعار" onAll={() => setAll(true)} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.row, { paddingHorizontal: margin }]}>
-        {services === 'loading'
-          ? [0, 1, 2].map((i) => <Skeleton key={i} width={CARD} height={108} style={styles.skeleton} />)
-          : bookable.map((s) => (
+        {bookable.map((s) => (
               <PressableScale
                 key={s.id}
                 onPress={book}
@@ -54,7 +51,7 @@ export function ServicesRow({ services }: { services: SalonService[] | null | 'l
                   </Text>
                 </View>
               </PressableScale>
-            ))}
+        ))}
       </ScrollView>
 
       <Sheet
@@ -92,14 +89,31 @@ export function ServicesRow({ services }: { services: SalonService[] | null | 'l
   );
 }
 
+/** The row's skeleton: the same title, three cards of the same size. */
+export function ServicesRowSkeleton() {
+  const margin = useScreenMargin();
+  return (
+    <View style={styles.section}>
+      <SectionHeader title="الخدمات والأسعار" />
+      <View style={[styles.row, styles.skeletonRow, { paddingHorizontal: margin }]}>
+        {[0, 1, 2].map((i) => (
+          <Skeleton key={i} width={CARD} height={CARD_HEIGHT} style={styles.skeleton} />
+        ))}
+      </View>
+    </View>
+  );
+}
+
 const CARD = 148;
+/** Two lines of name, the minutes and the price, whatever the name's length: the row never changes height. */
+const CARD_HEIGHT = space[3] * 2 + text.headline.lineHeight * 3 + text.footnote.lineHeight + space[2];
 
 const styles = StyleSheet.create({
   section: { gap: space[2] },
   row: { gap: layout.cardGap, paddingVertical: space[1] },
   card: {
     width: CARD,
-    minHeight: 108,
+    height: CARD_HEIGHT,
     padding: space[3],
     gap: space[2],
     justifyContent: 'space-between',
@@ -109,6 +123,7 @@ const styles = StyleSheet.create({
     borderColor: ui.separator,
   },
   foot: { gap: 0 },
-  skeleton: { borderRadius: radius.md },
+  skeleton: { borderRadius: radius.md, marginVertical: 0 },
+  skeletonRow: { flexDirection: 'row', overflow: 'hidden' },
   sheet: { gap: space[6] },
 });

@@ -34,7 +34,7 @@ const CARD_SHARE = 0.7;
 const NEIGHBOUR_SCALE = 0.92;
 const BACKDROP_EVERY = 7000;
 
-export function ChairGallery({ items: all, inView }: { items: GalleryItem[]; inView: boolean }) {
+export function ChairGallery({ items: all, near, inView }: { items: GalleryItem[]; near: boolean; inView: boolean }) {
   const { width: screenW } = useWindowDimensions();
   const reduce = useReducedMotion();
   const items = useMemo(() => rowItems(all), [all]);
@@ -44,7 +44,7 @@ export function ChairGallery({ items: all, inView }: { items: GalleryItem[]; inV
   const margin = useScreenMargin();
   const row = useRef<Animated.ScrollView>(null);
 
-  const height = Math.round((screenW * CARD_SHARE) / RATIO['9:16']);
+  const height = cardHeight(screenW);
   const widths = items.map((i) => Math.round(height * RATIO[i.aspect]));
   const gap = layout.cardGap;
   // Each card's centre along the row, and the offsets that bring each to the middle of the screen.
@@ -106,7 +106,7 @@ export function ChairGallery({ items: all, inView }: { items: GalleryItem[]; inV
             height={height}
             offset={offsets[i]}
             scrollX={scrollX}
-            playing={!reduce && inView && open === null && active === i}
+            video={reduce || !near || open !== null || active !== i ? 'off' : inView ? 'play' : 'still'}
             onOpen={() => setOpen(i)}
           />
         ))}
@@ -137,7 +137,7 @@ function Card({
   height,
   offset,
   scrollX,
-  playing,
+  video,
   onOpen,
 }: {
   item: GalleryItem;
@@ -147,7 +147,8 @@ function Card({
   height: number;
   offset: number;
   scrollX: SharedValue<number>;
-  playing: boolean;
+  /** The middle card's video: not mounted, mounted and still on its first frame (near), or playing (on screen). */
+  video: 'off' | 'still' | 'play';
   onOpen: () => void;
 }) {
   const reduce = useReducedMotion();
@@ -168,9 +169,36 @@ function Card({
         style={[styles.card, { width, height }]}
       >
         <Image source={poster} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} cachePolicy="memory-disk" />
-        {isVideo && playing && <GalleryVideo src={item.src} playing />}
+        {isVideo && video !== 'off' && <GalleryVideo src={item.src} playing={video === 'play'} />}
       </PressableScale>
     </Animated.View>
+  );
+}
+
+/** The middle card's height: a 9:16 card CARD_SHARE of the screen wide. */
+const cardHeight = (screenW: number) => Math.round((screenW * CARD_SHARE) / RATIO['9:16']);
+
+/** Before the gallery is in: the same band, title and size, a card in the middle and its neighbours' edges. */
+export function ChairGallerySkeleton() {
+  const { width: screenW } = useWindowDimensions();
+  const margin = useScreenMargin();
+  const height = cardHeight(screenW);
+  const width = Math.round(height * RATIO['9:16']);
+  const side = (screenW - width) / 2 - layout.cardGap;
+  return (
+    <View style={styles.section}>
+      <View style={{ paddingHorizontal: margin }}>
+        <Text variant="largeTitle" tone="onAccent" accessibilityRole="header">
+          زباينا المرتّبين
+        </Text>
+      </View>
+      <View style={styles.skeletonRow}>
+        <View style={[styles.skeletonCard, { width: side, height: height * NEIGHBOUR_SCALE }]} />
+        <View style={[styles.skeletonCard, { width, height }]} />
+        <View style={[styles.skeletonCard, { width: side, height: height * NEIGHBOUR_SCALE }]} />
+      </View>
+      <View style={styles.dots} />
+    </View>
   );
 }
 
@@ -210,7 +238,9 @@ function Backdrop({ photos, paused }: { photos: GalleryItem[]; paused: boolean }
 const styles = StyleSheet.create({
   section: { backgroundColor: band.surfaceSunk, paddingVertical: layout.sectionGap + space[4], gap: space[5], overflow: 'hidden' },
   card: { borderRadius: radius.lg + space[2], overflow: 'hidden', backgroundColor: band.surface },
-  dots: { flexDirection: 'row', justifyContent: 'center', gap: space[2] },
+  dots: { flexDirection: 'row', justifyContent: 'center', gap: space[2], height: space[2] },
+  skeletonRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: layout.cardGap },
+  skeletonCard: { borderRadius: radius.lg + space[2], backgroundColor: band.surface },
   dot: { width: space[2], height: space[2], borderRadius: radius.pill, backgroundColor: band.line },
   dotOn: { width: space[5], backgroundColor: band.ink },
   wash: { backgroundColor: band.surfaceSunk, opacity: 0.86 },

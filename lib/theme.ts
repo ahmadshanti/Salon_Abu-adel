@@ -171,6 +171,10 @@ export const ui = {
   separator: colors.line,
   /** Skeleton blocks. */
   skeleton: colors.surfaceSunk,
+  /** The light passing over a skeleton block (white, half see-through). */
+  shimmer: 'rgba(255, 255, 255, 0.7)',
+  /** Its clear edges (white at nothing, so the light fades without a grey seam). */
+  shimmerClear: 'rgba(255, 255, 255, 0)',
   /** A green icon's tile in a list row. */
   iconTile: colors.accentWash,
   /** A dark disc over a photo or a video (the full-screen gallery's counter and ×): the scrim, see-through. */

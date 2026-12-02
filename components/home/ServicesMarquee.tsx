@@ -66,6 +66,15 @@ export function ServicesMarquee({ names }: { names: string[] }) {
   );
 }
 
+/** Before the services are in: the same band, quiet, the same height. */
+export function ServicesMarqueeSkeleton() {
+  return (
+    <View style={styles.band}>
+      <View style={styles.empty} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   band: {
     overflow: 'hidden',
@@ -78,4 +87,5 @@ const styles = StyleSheet.create({
   run: { flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'center' },
   item: { flexDirection: 'row', alignItems: 'center', gap: space[5], paddingEnd: space[5], paddingVertical: space[3] },
   name: { lineHeight: text.headline.lineHeight, flexShrink: 0 },
+  empty: { height: space[3] * 2 + text.headline.lineHeight },
 });

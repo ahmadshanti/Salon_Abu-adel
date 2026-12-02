@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { BOOKING_STATUS, dayChip, formatSlot, salonDate } from '../../lib/bookings';
 import type { MyBooking } from '../../lib/queries';
-import { colors, radius, space, ui } from '../../lib/theme';
+import { colors, radius, space, text, ui } from '../../lib/theme';
 import { BrandMark } from '../brand/BrandMark';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
@@ -47,7 +47,9 @@ function Book({ state }: { state: { kind: 'loading' } | { kind: 'free'; at: stri
           احجز موعدك
         </Text>
         {state.kind === 'loading' ? (
-          <Skeleton width="60%" height={18} />
+          <View style={styles.line}>
+            <Skeleton width="60%" height={text.callout.fontSize} />
+          </View>
         ) : (
           <Text variant="callout" tone="muted">
             {state.at ? `أقرب وقت فاضي: ${whenInWords(state.at)}` : 'اختر الخدمة والوقت اللي بناسبك.'}
@@ -89,6 +91,8 @@ const styles = StyleSheet.create({
   seal: { position: 'absolute', top: -space[8], left: -space[8] },
   body: { padding: space[5], gap: space[5] },
   texts: { gap: space[1] },
+  /** The free-time line's height while it loads, so the card doesn't move. */
+  line: { height: text.callout.lineHeight, justifyContent: 'center' },
   status: { alignSelf: 'flex-start', marginTop: space[2], paddingHorizontal: space[3], paddingVertical: space[1], borderRadius: radius.pill },
   statusPending: { backgroundColor: ui.fill },
   statusOk: { backgroundColor: colors.accentWash },

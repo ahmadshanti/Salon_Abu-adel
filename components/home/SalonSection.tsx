@@ -1,25 +1,28 @@
 import { Camera, MapPin, Phone } from 'lucide-react-native';
 import { Linking, StyleSheet, View } from 'react-native';
 import { SALON } from '../../lib/salon';
-import { colors, radius, space } from '../../lib/theme';
+import { colors, radius, space, ui } from '../../lib/theme';
 import { salonTelUrl, whatsappChatUrl } from '../../lib/whatsapp';
 import { WhatsAppIcon } from '../icons';
 import { ListGroup, ListRow } from '../ui/List';
 import { PressableScale } from '../ui/PressableScale';
 import { useScreenMargin } from '../ui/Screen';
 import { Text } from '../ui/Text';
+import { useOpenInMaps } from './OpenInMaps';
 import { SalonMap } from './SalonMap';
 import { SectionHeader } from './SectionHeader';
 
 /*
   «الصالون», the end of الرئيسية (the website's «الصالون» and SalonLocation, with the footer's links): one line about
-  the salon, the map as a card (still; a tap opens it in Maps, as «افتح في خرائط جوجل»), then the ways to reach it as
+  the salon, the map as a card (still, mounted only once it comes near the screen; a tap asks «افتح في» Apple Maps,
+  Google Maps or Waze), then the ways to reach it as
   a grouped list: the address, WhatsApp, a call, Instagram. The credit line is in حسابي.
 */
-export function SalonSection() {
+export function SalonSection({ near }: { near: boolean }) {
   const margin = useScreenMargin();
   const place = SALON.address ?? SALON.city;
-  const openMap = SALON.mapUrl ? () => Linking.openURL(SALON.mapUrl!) : undefined;
+  const maps = useOpenInMaps();
+  const openMap = maps.open;
 
   return (
     <View style={[styles.section, { paddingHorizontal: margin }]}>
@@ -37,10 +40,10 @@ export function SalonSection() {
           scaleTo={0.985}
           accessibilityRole="link"
           accessibilityLabel={`الخريطة: ${place}`}
-          accessibilityHint="افتح في الخرائط"
+          accessibilityHint="افتح في تطبيق خرائط"
           style={styles.map}
         >
-          <SalonMap lat={SALON.geo.lat} lng={SALON.geo.lng} title={SALON.name} />
+          {near ? <SalonMap lat={SALON.geo.lat} lng={SALON.geo.lng} title={SALON.name} /> : <View style={styles.mapWaiting} />}
           <View style={styles.mapLabel} pointerEvents="none">
             <Text variant="footnote" weight={600} tone="accent">
               افتح في الخرائط
@@ -55,7 +58,7 @@ export function SalonSection() {
           subtitle={place}
           icon={<MapPin size={18} color={colors.accentInk} />}
           onPress={openMap}
-          accessibilityHint="افتح في الخرائط"
+          accessibilityHint="افتح في تطبيق خرائط"
         />
         <ListRow
           title="تواصل على واتساب"
@@ -67,12 +70,14 @@ export function SalonSection() {
           <ListRow title="إنستغرام" icon={<Camera size={18} color={colors.accentInk} />} onPress={() => Linking.openURL(SALON.instagram!)} />
         )}
       </ListGroup>
+      {maps.element}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   section: { gap: space[3] },
+  mapWaiting: { flex: 1, backgroundColor: ui.fill },
   map: { height: 180, borderRadius: radius.lg, overflow: 'hidden', marginTop: space[2] },
   mapLabel: {
     position: 'absolute',

@@ -12,6 +12,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useCallback, useState } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { LaunchOverlay } from '../components/brand/LaunchOverlay';
+import { prefetchHome } from '../lib/home-store';
 import { ToastHost } from '../components/ui/Toast';
 import { colors } from '../lib/theme';
 
@@ -19,6 +20,10 @@ import { colors } from '../lib/theme';
 // picture (components/brand/LaunchOverlay.tsx); the drawing starts once Readex Pro is loaded, so no text ever shows
 // in another font.
 SplashScreen.preventAutoHideAsync().catch(() => {});
+
+// الرئيسية's data starts loading now, while the logo draws: the saved copy from the phone, then the network (network
+// and storage only, nothing rendered), so the home is ready when it shows (lib/home-store.ts).
+prefetchHome();
 
 /*
   Customer app: every screen can be browsed signed out. Only the booking confirmation and the signed-in part of

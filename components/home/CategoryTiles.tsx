@@ -1,9 +1,10 @@
 import { router } from 'expo-router';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import type { Category } from '../../lib/queries';
-import { colors, hairline, radius, space, ui } from '../../lib/theme';
+import { colors, hairline, radius, space, text, ui } from '../../lib/theme';
 import { CategoryIcon } from '../CategoryIcon';
 import { PressableScale } from '../ui/PressableScale';
+import { Skeleton } from '../ui/Skeleton';
 import { useScreenMargin } from '../ui/Screen';
 import { Text } from '../ui/Text';
 import { SectionHeader } from './SectionHeader';
@@ -33,12 +34,32 @@ export function CategoryTiles({ categories }: { categories: (Category & { count:
             <View style={styles.icon}>
               <CategoryIcon name={c.icon} size={28} color={colors.accentInk} />
             </View>
-            <Text variant="footnote" weight={500} align="center" numberOfLines={2}>
+            <Text variant="footnote" weight={500} align="center" numberOfLines={2} style={styles.name}>
               {c.name_ar}
             </Text>
           </PressableScale>
         ))}
       </ScrollView>
+    </View>
+  );
+}
+
+/** The row's skeleton: the same title, tiles of the same size. */
+export function CategoryTilesSkeleton() {
+  const margin = useScreenMargin();
+  return (
+    <View style={styles.section}>
+      <SectionHeader title="المتجر" />
+      <View style={[styles.row, styles.skeletonRow, { paddingHorizontal: margin }]}>
+        {[0, 1, 2, 3, 4].map((i) => (
+          <View key={i} style={styles.tile}>
+            <Skeleton width={space[16]} height={space[16]} style={styles.skeletonIcon} />
+            <View style={[styles.name, styles.skeletonName]}>
+              <Skeleton width="70%" height={text.footnote.fontSize} />
+            </View>
+          </View>
+        ))}
+      </View>
     </View>
   );
 }
@@ -49,6 +70,11 @@ const styles = StyleSheet.create({
   section: { gap: space[2] },
   row: { gap: space[2], paddingVertical: space[1] },
   tile: { width: TILE, alignItems: 'center', gap: space[2] },
+  /** Two lines, whatever the name's length: the row never changes height. */
+  name: { height: text.footnote.lineHeight * 2 },
+  skeletonRow: { flexDirection: 'row', overflow: 'hidden' },
+  skeletonIcon: { borderRadius: radius.lg, marginVertical: 0 },
+  skeletonName: { alignSelf: 'stretch', alignItems: 'center', paddingTop: space[1] },
   icon: {
     width: space[16],
     height: space[16],
