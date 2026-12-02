@@ -1,9 +1,15 @@
-import type { TextStyle, ViewStyle } from 'react-native';
+import { StyleSheet, type TextStyle, type ViewStyle } from 'react-native';
 
 /*
   The website's design tokens (../Adli/src/styles/tokens.css, «adli-design-1», Abu Adel's decision 2026-10-25), the
   only place a colour, radius, spacing or font size is written in the app. Screens read these values; they never
   hard-code one.
+
+  Two layers while the design pass (D1–D7) moves the screens over:
+    - the native app's system, at the bottom of this file (`ui`, `text`, `layout`, `motion`): the type scale, the
+      4-pt spacing, the surfaces and radii every screen uses once it is moved to components/ui;
+    - the website's tokens above it (`type`, the larger `space` steps, `radius.hair`), still read by the screens not
+      moved yet. They go when the last screen is moved.
 
   Day only: the website's default for everyone (night is a choice there, not offered in the app). The green band
   (the website's [data-theme="green"]: the footer, the services marquee) has its own set, `band`.
@@ -72,6 +78,7 @@ export const space = {
   2: 8,
   3: 12,
   4: 16,
+  5: 20,
   6: 24,
   8: 32,
   12: 48,
@@ -82,8 +89,10 @@ export const space = {
 export const radius = {
   /** Fields and rows. */
   hair: 2,
-  /** Panels and the photo frame. */
+  /** Panels and the photo frame; the app's cards and inputs. */
   md: 12,
+  /** Sheets and large media. */
+  lg: 16,
   /** Buttons and chips. */
   pill: 999,
 } as const;
@@ -145,3 +154,90 @@ export const shadowPanel: ViewStyle = {
 
 /** Minimum touch target. */
 export const TOUCH = 44;
+
+/* =====================================================================================================================
+   The native app's system (design pass D1). Screens moved to components/ui read only what is below, plus `colors`.
+   ===================================================================================================================== */
+
+/** Surfaces: an off-white ground, white cards on it with a hairline border or a soft shadow (never both). */
+export const ui = {
+  /** The screen's ground (the website's surface). */
+  background: colors.surface,
+  /** Cards, list groups, sheets, bars. */
+  card: colors.ground,
+  /** Pressed rows and empty fields. */
+  fill: colors.surfaceSunk,
+  /** Hairlines between rows and around cards. */
+  separator: colors.line,
+  /** Skeleton blocks. */
+  skeleton: colors.surfaceSunk,
+  /** A green icon's tile in a list row. */
+  iconTile: colors.accentWash,
+} as const;
+
+/**
+ * The type scale, one for the whole app (iOS sizes, Readex Pro). Line heights are taller than Latin text needs:
+ * Arabic has deep descenders and marks above and below the line.
+ */
+export const text = {
+  largeTitle: { ...font(700), fontSize: 30, lineHeight: 42 },
+  title: { ...font(600), fontSize: 22, lineHeight: 32 },
+  headline: { ...font(600), fontSize: 17, lineHeight: 26 },
+  body: { ...font(400), fontSize: 16, lineHeight: 26 },
+  callout: { ...font(400), fontSize: 15, lineHeight: 24 },
+  footnote: { ...font(400), fontSize: 13, lineHeight: 20 },
+  caption: { ...font(400), fontSize: 12, lineHeight: 18 },
+} satisfies Record<string, TextStyle>;
+
+export type TextVariant = keyof typeof text;
+
+/** Spacing on the 4-pt grid, and the few fixed measures every screen shares. */
+export const layout = {
+  /** The screen's side margin; `marginLarge` from `largePhone` points wide. */
+  margin: 16,
+  marginLarge: 20,
+  largePhone: 428,
+  /** Inside a card or a list row. */
+  cardPadding: 16,
+  /** Between cards, and between a section's title and its content. */
+  cardGap: 12,
+  /** Between sections of a screen. */
+  sectionGap: 32,
+  /** The small navigation bar under the status bar. */
+  navBar: 44,
+  /** The tab bar above the home indicator (Readex Pro's labels need more than the default 49). */
+  tabBar: 56,
+  /** A list row's minimum height (52 with an icon tile). */
+  row: 48,
+  rowWithIcon: 52,
+  /** An icon tile in a list row. */
+  iconTile: 30,
+  /** The main button. */
+  button: 50,
+  /** A compact button or chip (its touch area is still TOUCH). */
+  compact: 36,
+} as const;
+
+export const hairline = StyleSheet.hairlineWidth;
+
+/** The soft card shadow (instead of a border, never with one). */
+export const shadowCard: ViewStyle = {
+  shadowColor: colors.ink,
+  shadowOffset: { width: 0, height: 2 },
+  shadowOpacity: 0.06,
+  shadowRadius: 8,
+  elevation: 2,
+};
+
+/** Motion: springs for things that move, short timings for fades. Reduce Motion turns movement into fades. */
+export const motion = {
+  pressScale: 0.97,
+  pressOpacity: 0.85,
+  /** Press in / out: quick, no bounce. */
+  press: { damping: 30, stiffness: 600, mass: 0.6 },
+  /** Sheets, bars, thumbs: settles with a hint of life. */
+  spring: { damping: 26, stiffness: 300, mass: 0.9 },
+  fast: 160,
+  normal: 240,
+  slow: 360,
+} as const;

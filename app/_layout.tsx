@@ -10,7 +10,8 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { ToastHost } from '../components/ui/Toast';
 import { colors } from '../lib/theme';
 
 // The splash (the seal on white, app.json) stays until Readex Pro is loaded, so no text shows in another font.
@@ -37,14 +38,17 @@ export default function RootLayout() {
 
   if (!ready) return null;
   return (
-    <View style={{ flex: 1, direction: 'rtl', backgroundColor: colors.ground }}>
+    <GestureHandlerRootView style={{ flex: 1, direction: 'rtl', backgroundColor: colors.ground }}>
       <StatusBar style="dark" />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.ground } }}>
         {/* «سلة الطلب»: the website's order sheet, as a sheet over the screen it was opened from. */}
         <Stack.Screen name="cart" options={{ presentation: 'modal', contentStyle: { backgroundColor: colors.surface } }} />
         {/* «دخول» / «حساب جديد»: over the screen that asked, which keeps its state (booking's choice). */}
         <Stack.Screen name="sign-in" options={{ presentation: 'modal' }} />
+        {/* Development only: the design pass's component gallery (a long press on the حسابي tab). */}
+        <Stack.Screen name="gallery" />
       </Stack>
-    </View>
+      <ToastHost />
+    </GestureHandlerRootView>
   );
 }

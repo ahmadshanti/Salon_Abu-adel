@@ -42,3 +42,6 @@ example
 # generated native folders
 /ios
 /android
+
+# Design pass screenshots (not committed)
+design-review/
