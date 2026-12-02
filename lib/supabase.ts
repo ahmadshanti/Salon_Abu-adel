@@ -5,11 +5,11 @@ import 'react-native-url-polyfill/auto';
 
 const supabaseUrl =
   process.env.EXPO_PUBLIC_SUPABASE_URL ??
-  'https://dpqxuzfkkvhfwrfrawfc.supabase.co';
+  'https://hdkmrozwihaoqiqjlzld.supabase.co';
 
 const supabaseAnonKey =
   process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ??
-  'sb_publishable_8FprJdv85KUQ2RC22ipcDA_y866nY5A';
+  'sb_publishable_-vjxq1Kh1naaCWu_DgIX3A_-6Sk6uk2';
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
