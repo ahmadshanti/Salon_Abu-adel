@@ -1,0 +1,21 @@
+import * as q from './queries';
+import { supabase } from './supabase';
+
+/* The queries of lib/queries.ts bound to the app's client: what screens import. Types come from lib/queries.ts. */
+
+export const getWeek = () => q.getWeek(supabase);
+export const getServices = () => q.getServices(supabase);
+export const getBarbers = () => q.getBarbers(supabase);
+export const getCatalog = () => q.getCatalog(supabase);
+export const getAvailability = (serviceId: string, barberId: string) => q.getAvailability(supabase, serviceId, barberId);
+
+export const getMyProfile = (userId: string) => q.getMyProfile(supabase, userId);
+export const updateMyProfile = (userId: string, input: { full_name: string; phone: string }) =>
+  q.updateMyProfile(supabase, userId, input);
+export const getMyBookings = (userId: string) => q.getMyBookings(supabase, userId);
+export const getMyFlag = (userId: string) => q.getMyFlag(supabase, userId);
+export const cancelMyBooking = (bookingId: string) => q.cancelMyBooking(supabase, bookingId);
+export const getRescheduleOptions = (bookingId: string, barberId: string | null) =>
+  q.getRescheduleOptions(supabase, bookingId, barberId);
+export const rescheduleMyBooking = (input: { bookingId: string; barberId: string; startsAt: string; key: string }) =>
+  q.rescheduleMyBooking(supabase, input);

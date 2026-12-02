@@ -1,0 +1,196 @@
+import type { PlacedBooking } from './bookings';
+import { SITE_URL } from './config';
+import { PHONE_MESSAGES } from './phone';
+import { supabase } from './supabase';
+
+/*
+  The website's four mobile endpoints, in one place. They are being added to the website now: this follows the agreed
+  contract and is the one file to adjust once ../Adli/docs/MOBILE-API.md exists.
+
+    POST /api/mobile/auth/sign-in    { phone, password }                         → 200 tokens
+    POST /api/mobile/auth/sign-up    { fullName, phone, password, email? }       → 201 tokens
+    POST /api/mobile/bookings        { idempotencyKey, serviceId, barberId, startsAt, name, phone }  → 201 the booking
+    POST /api/mobile/account/delete  { confirm: true }                           → 200 { deleted: true }
+
+  All JSON. Signed-in calls send `Authorization: Bearer <access_token>` from the Supabase session. The tokens from
+  sign-in / sign-up go to supabase.auth.setSession(), so the app's client holds the session from then on.
+  Every refusal is mapped to the website's Arabic words; `network` means the request didn't come back.
+*/
+
+type Tokens = { access_token: string; refresh_token: string; expires_at: number; user_id: string };
+
+type Answer = { status: number; body: unknown } | { status: 0; body: null };
+
+async function post(path: string, body: unknown, accessToken?: string): Promise<Answer> {
+  try {
+    const res = await fetch(`${SITE_URL}${path}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+      },
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, body: await res.json().catch(() => null) };
+  } catch {
+    return { status: 0, body: null };
+  }
+}
+
+/** The error code an endpoint answered, or `failed` when the body isn't one we know. */
+function errorOf<E extends string>(answer: Answer, known: readonly E[]): E | 'failed' {
+  const code = (answer.body as { error?: unknown } | null)?.error;
+  return typeof code === 'string' && (known as readonly string[]).includes(code) ? (code as E) : 'failed';
+}
+
+/** The current access token, or null when signed out. getSession() renews an expired one first. */
+async function accessToken(): Promise<string | null> {
+  const { data } = await supabase.auth.getSession();
+  return data.session?.access_token ?? null;
+}
+
+/** The website's general messages (src/lib/auth/errors.ts and the booking page). */
+const NETWORK = 'تعذّر الاتصال. تأكد من اتصالك بالإنترنت ثم حاول من جديد.';
+const RATE_LIMITED = 'طلبات كثيرة في وقت قصير. انتظر دقيقة ثم حاول من جديد.';
+const UNEXPECTED = 'حدث خطأ غير متوقع. تأكد من اتصالك بالإنترنت ثم حاول من جديد.';
+
+/* ---------- Sign in / sign up ---------- */
+
+async function startSession(answer: Answer): Promise<boolean> {
+  const t = answer.body as Partial<Tokens> | null;
+  if (!t?.access_token || !t.refresh_token) return false;
+  const { error } = await supabase.auth.setSession({ access_token: t.access_token, refresh_token: t.refresh_token });
+  return !error;
+}
+
+const SIGN_IN_ERRORS = ['phone_invalid', 'invalid', 'no_account', 'wrong_password', 'rate_limited', 'failed'] as const;
+export type SignInError = (typeof SIGN_IN_ERRORS)[number] | 'network';
+
+export const SIGN_IN_MESSAGES: Record<SignInError, string> = {
+  phone_invalid: PHONE_MESSAGES.number,
+  invalid: PHONE_MESSAGES.number,
+  // The website then opens sign-up with the number filled in, under the owner's words:
+  no_account: 'شكلك نسيت تسجل / سجل اول مرة من هان',
+  wrong_password: 'كلمة المرور غير صحيحة.',
+  rate_limited: RATE_LIMITED,
+  failed: UNEXPECTED,
+  network: NETWORK,
+};
+
+/** `phone`: the national number (nationalMobile), as the website's sign-in sends it. */
+export async function signIn(input: { phone: string; password: string }): Promise<{ ok: true } | { ok: false; error: SignInError }> {
+  const answer = await post('/api/mobile/auth/sign-in', input);
+  if (answer.status === 0) return { ok: false, error: 'network' };
+  if (answer.status === 200) return (await startSession(answer)) ? { ok: true } : { ok: false, error: 'failed' };
+  return { ok: false, error: errorOf(answer, SIGN_IN_ERRORS) };
+}
+
+const SIGN_UP_ERRORS = ['phone_invalid', 'invalid', 'phone_taken', 'email_exists', 'rate_limited', 'failed'] as const;
+export type SignUpError = (typeof SIGN_UP_ERRORS)[number] | 'network';
+
+export const SIGN_UP_MESSAGES: Record<SignUpError, string> = {
+  phone_invalid: PHONE_MESSAGES.number,
+  invalid: UNEXPECTED,
+  phone_taken: 'لهذا الرقم حساب عندنا.',
+  email_exists: 'لهذا البريد حساب من قبل. ادخل به من صفحة الدخول.',
+  rate_limited: RATE_LIMITED,
+  failed: UNEXPECTED,
+  network: NETWORK,
+};
+
+/** `phone`: the full form from the phone field (+9705… / +9725…). `email` optional, only to recover the password. */
+export async function signUp(input: {
+  fullName: string;
+  phone: string;
+  password: string;
+  email?: string;
+}): Promise<{ ok: true } | { ok: false; error: SignUpError }> {
+  const answer = await post('/api/mobile/auth/sign-up', { ...input, email: input.email?.trim() || undefined });
+  if (answer.status === 0) return { ok: false, error: 'network' };
+  if (answer.status === 201 || answer.status === 200) {
+    return (await startSession(answer)) ? { ok: true } : { ok: false, error: 'failed' };
+  }
+  return { ok: false, error: errorOf(answer, SIGN_UP_ERRORS) };
+}
+
+/* ---------- Booking ---------- */
+
+const BOOKING_ERRORS = [
+  'sign_in', 'invalid', 'slot_taken', 'outside_window', 'daily_limit', 'rate_limited', 'blocked', 'not_bookable', 'failed',
+] as const;
+export type BookingError = (typeof BOOKING_ERRORS)[number] | 'network';
+
+/**
+ * The booking page's words (src/components/booking/BookingFlow.tsx). `invalid` with a field marks that field
+ * instead (the name, or the phone with PHONE_MESSAGES). `contact`: show «تواصل مع الصالون». `reload`: the chosen time
+ * is gone, so clear it and ask for the free times again.
+ */
+export const BOOKING_MESSAGES: Record<BookingError, { text: string; contact?: boolean; reload?: boolean; signIn?: boolean }> = {
+  slot_taken: { text: 'هذا الموعد حُجز للتو، اختر وقتاً آخر.', reload: true },
+  outside_window: { text: 'هذا الوقت لم يعد متاحاً: الحجز قبل الموعد بساعة على الأقل. اختر وقتاً آخر.', reload: true },
+  daily_limit: { text: 'عندك موعد في هذا اليوم. موعد واحد في اليوم لكل حساب، فاختر يوماً آخر.', reload: true },
+  rate_limited: { text: 'حجزت مرات كثيرة خلال ساعة. حاول مرة أخرى بعد قليل.' },
+  blocked: { text: 'لا يمكن الحجز من حسابك الآن.', contact: true },
+  not_bookable: { text: 'هذه الخدمة أو هذا الحلاق لم يعد متاحاً للحجز. حدّث الصفحة واختر من جديد.' },
+  sign_in: { text: 'انتهت جلستك. سجّل الدخول من جديد لتثبيت الموعد.', signIn: true },
+  invalid: { text: 'في الاختيار شيء غير صحيح. حدّث الصفحة واختر من جديد.' },
+  failed: { text: 'تعذّر تثبيت الموعد الآن. حاول مرة أخرى بعد قليل.' },
+  network: { text: 'لا يوجد اتصال بالإنترنت. تأكد من الاتصال ثم أكّد الحجز من جديد.' },
+};
+
+export type BookingResult =
+  | { ok: true; booking: PlacedBooking }
+  | { ok: false; error: BookingError; field?: 'name' | 'phone' };
+
+/**
+ * Creates the booking, only through the website (create_booking with the server's secret). `idempotencyKey`: one
+ * per choice (service, barber, time), kept by the caller, so a retry of the same choice never books twice.
+ * `phone`: the full form (+9705… / +9725…).
+ */
+export async function createBooking(input: {
+  idempotencyKey: string;
+  serviceId: string;
+  barberId: string;
+  startsAt: string;
+  name: string;
+  phone: string;
+}): Promise<BookingResult> {
+  const token = await accessToken();
+  if (!token) return { ok: false, error: 'sign_in' };
+  const answer = await post('/api/mobile/bookings', input, token);
+  if (answer.status === 0) return { ok: false, error: 'network' };
+  if (answer.status === 201 || answer.status === 200) return { ok: true, booking: answer.body as PlacedBooking };
+  const error = errorOf(answer, BOOKING_ERRORS);
+  const field = (answer.body as { field?: unknown } | null)?.field;
+  return { ok: false, error, field: field === 'name' || field === 'phone' ? field : undefined };
+}
+
+/* ---------- Account deletion ---------- */
+
+const DELETE_ERRORS = ['staff', 'has_debt', 'failed'] as const;
+export type DeleteError = (typeof DELETE_ERRORS)[number] | 'sign_in' | 'network';
+
+/** The website has no account deletion yet, so these words are the app's own. `contact`: show «تواصل مع الصالون». */
+export const DELETE_MESSAGES: Record<DeleteError, { text: string; contact?: boolean }> = {
+  staff: { text: 'هذا حساب من فريق الصالون، وما بينحذف من التطبيق.', contact: true },
+  has_debt: { text: 'على حسابك مبلغ للصالون، فما بنقدر نحذفه هلّق.', contact: true },
+  failed: { text: 'تعذّر حذف الحساب الآن. حاول مرة أخرى بعد قليل.' },
+  sign_in: { text: 'انتهت جلستك. ادخل من جديد.' },
+  network: { text: NETWORK },
+};
+
+/** Deletes the signed-in account on the website, then signs out on this phone. */
+export async function deleteAccount(): Promise<{ ok: true } | { ok: false; error: DeleteError }> {
+  const token = await accessToken();
+  if (!token) return { ok: false, error: 'sign_in' };
+  const answer = await post('/api/mobile/account/delete', { confirm: true }, token);
+  if (answer.status === 0) return { ok: false, error: 'network' };
+  if (answer.status === 200 && (answer.body as { deleted?: unknown } | null)?.deleted === true) {
+    // The account is gone, so its refresh token is too: forget the session on this phone only.
+    await supabase.auth.signOut({ scope: 'local' });
+    return { ok: true };
+  }
+  if (answer.status === 401) return { ok: false, error: 'sign_in' };
+  return { ok: false, error: errorOf(answer, DELETE_ERRORS) };
+}

@@ -2,16 +2,14 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 import { AppState } from 'react-native';
 import 'react-native-url-polyfill/auto';
+import { SUPABASE_KEY, SUPABASE_URL } from './config';
 
-const supabaseUrl =
-  process.env.EXPO_PUBLIC_SUPABASE_URL ??
-  'https://hdkmrozwihaoqiqjlzld.supabase.co';
-
-const supabaseAnonKey =
-  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ??
-  'sb_publishable_-vjxq1Kh1naaCWu_DgIX3A_-6Sk6uk2';
-
-export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+/*
+  The one Supabase client. Signed out it reads as anon (the public catalog, hours, services, free times). After
+  /api/mobile/auth/* answers with tokens, lib/api.ts hands them to auth.setSession(), and from then on this client
+  holds the session in AsyncStorage and renews it.
+*/
+export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: {
     storage: AsyncStorage,
     autoRefreshToken: true,
