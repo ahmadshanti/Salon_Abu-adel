@@ -23,14 +23,16 @@ import { WishlistHeart } from './WishlistHeart';
   - the price (bold green, ₪ smaller, the old price struck beside it), the name (two lines at most);
   - at the bottom the size («100 مل») and the round green add button: it adds the product's one variant; a product
     with options opens its page (the choice is made there); out of stock: dimmed, «نفدت الكمية».
-  Its text part has a fixed height (CARD_BODY), so cards side by side and their skeletons are the same height.
+  Its text part sizes to its content (no fixed height, nothing clipped); cards side by side are made equal by their
+  row. Only the photo stage clips (the ribbon across its corner).
 */
 
 /**
- * The text under the photo, from its parts: the price's full line, two lines of name, the size and the round button,
- * with the gaps and padding below (styles.body). Never shorter than its text, so nothing is clipped.
+ * The usual height of the text under the photo (the price's line, two lines of name, the size and the round button,
+ * with styles.body's gaps and padding). Only for skeletons of a whole card (the home rails); a real card sizes to its
+ * content, and cards side by side are made equal by their row (stretch), never by a fixed height.
  */
-export const CARD_BODY =
+export const CARD_BODY_ESTIMATE =
   space[1] + text.price.lineHeight + space[1] + text.callout.lineHeight * 2 + space[1] + layout.compact + space[3];
 
 export const ProductCard = memo(function ProductCard({ product }: { product: Card }) {
@@ -82,7 +84,7 @@ export const ProductCard = memo(function ProductCard({ product }: { product: Car
           compareAt={product.compare_at_ils}
           pct={product.discount_pct}
         />
-        <Text variant="callout" weight={600} numberOfLines={2}>
+        <Text variant="callout" weight={600} numberOfLines={2} style={styles.name}>
           {product.name_ar}
         </Text>
         <View style={styles.foot}>
@@ -135,9 +137,13 @@ export function ProductCardSkeleton() {
         <BrandMark kind="seal" tone="mono" color={colors.line} width={56} />
       </View>
       <View style={styles.body}>
-        <Skeleton width="45%" height={18} />
-        <Skeleton width="90%" height={14} />
-        <Skeleton width="60%" height={14} />
+        <View style={styles.priceLine}>
+          <Skeleton width="45%" height={text.headline.fontSize} />
+        </View>
+        <View style={[styles.name, styles.nameLines]}>
+          <Skeleton width="90%" height={text.footnote.fontSize} />
+          <Skeleton width="60%" height={text.footnote.fontSize} />
+        </View>
         <View style={styles.foot}>
           <Skeleton width={48} height={12} />
           <Skeleton width={layout.compact} height={layout.compact} round />
@@ -148,8 +154,9 @@ export function ProductCardSkeleton() {
 }
 
 const styles = StyleSheet.create({
-  card: { flex: 1, backgroundColor: colors.stage, borderRadius: radius.md, overflow: 'hidden' },
-  photo: { aspectRatio: 4 / 5 },
+  card: { flex: 1, backgroundColor: colors.stage, borderRadius: radius.md },
+  // In normal flow above the text; the only part that clips (the ribbon), with the card's top corners.
+  photo: { aspectRatio: 4 / 5, overflow: 'hidden', borderTopLeftRadius: radius.md, borderTopRightRadius: radius.md },
   // The product's own 4:5 box inside the photo (the website's 80% frame, contained): 10% from each side, 12% from
   // the top, 8% from the bottom, so the overlay covers the photo exactly.
   frame: { position: 'absolute', top: '12%', bottom: '8%', start: '10%', end: '10%' },
@@ -171,7 +178,12 @@ const styles = StyleSheet.create({
   ribbonNew: { backgroundColor: colors.ribbonNew },
   ribbonText: { color: colors.onRibbon, lineHeight: 16 },
   heart: { position: 'absolute', top: 0, end: 0 },
-  body: { height: CARD_BODY, gap: space[1], paddingHorizontal: space[3], paddingTop: space[1], paddingBottom: space[3] },
+  // Sizes to its content; grows to match a taller neighbour (the row stretches its cards), the button at the bottom.
+  body: { flexGrow: 1, gap: space[1], paddingHorizontal: space[3], paddingTop: space[1], paddingBottom: space[3] },
+  // Room for two lines of name even when it takes one, so cards in a row line up.
+  name: { minHeight: text.callout.lineHeight * 2 },
+  priceLine: { height: text.price.lineHeight, justifyContent: 'center' },
+  nameLines: { justifyContent: 'space-evenly' },
   foot: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -71,6 +71,20 @@ ordering, the wishlist sync, a reminder from a real booking, deletion), and a no
    its own box, so none of its glyphs can paint under the bar. This applies to every large-title screen.
 Retest: المنتجات and the home rails (the tops of 150 / 130 / 100), the product page, the cart total, a booking's
 summary and review; on الرئيسية scroll slowly past the title and stop at different points.
+3. **Prices still clipped after fix 1** (same height in every card; the struck old price, a separate text, was
+   whole). The real cause: the big price was one text with smaller nested spans («من», «₪») that carried their own
+   line height (D4: 28 inside 24; D7: 18 inside 34). On iOS each run with its own line height gets its own baseline
+   shift, which lifts the big digits above the text's own frame, and iOS clips drawing to that frame. The line height
+   change of fix 1 kept the mismatch, so it didn't help. Fixed at the cause in `components/ui/Text.tsx`: a nested
+   Text now always takes its paragraph's line height (it keeps its own size and weight), so a paragraph can't mix line
+   heights anywhere in the app (the cancel sheet's «الوقت الجديد» line had the same mix). The card price is now one
+   paragraph (price, then the struck old price as a span), with no baseline-aligned row. Also as asked: no fixed
+   height in the card's text block (it sizes to its content; cards in a row are made equal by the row's stretch, the
+   name keeps room for two lines), the rails' cards no longer have a fixed height either (only their skeletons use an
+   estimate), and only the photo stage clips (the ribbon), not the whole card. Checked on web: every 22-pt price on
+   المنتجات, الرئيسية and the product page has one 34-pt line height with no span differing.
+   Retest: the tops of the big prices in المنتجات (with and without a struck old price), the home rails, the product
+   page; cards in a row still the same height.
 
 ## Status
 

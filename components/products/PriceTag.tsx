@@ -34,24 +34,27 @@ export function PriceTag({
 
   if (variant === 'stage') {
     return (
-      <View style={styles.stage} accessible accessibilityLabel={spoken}>
-        <Text variant="price" tone="accent" tabular>
-          {from && (
-            <Text variant="caption" weight={500} tone="accent" style={styles.shekel}>
-              من{' '}
-            </Text>
-          )}
+      // One paragraph on the price's line (no row, no baseline alignment): «₪ 130», then the struck old price
+      // after it. It wraps under the price when the card is narrow.
+      <Text variant="price" tone="accent" tabular accessible accessibilityLabel={spoken}>
+        {from && (
           <Text variant="caption" weight={500} tone="accent" style={styles.shekel}>
-            ₪
-          </Text>{' '}
-          {price}
-        </Text>
-        {was && (
-          <Text variant="footnote" tone="muted" tabular style={styles.struck}>
-            {formatPrice(was)}
+            من{' '}
           </Text>
         )}
-      </View>
+        <Text variant="caption" weight={500} tone="accent" style={styles.shekel}>
+          ₪
+        </Text>{' '}
+        {price}
+        {was && (
+          <>
+            {'\u00A0\u00A0'}
+            <Text variant="footnote" weight={400} tone="muted" tabular style={styles.struck}>
+              {formatPrice(was)}
+            </Text>
+          </>
+        )}
+      </Text>
     );
   }
 
@@ -94,7 +97,6 @@ export function PriceTag({
 }
 
 const styles = StyleSheet.create({
-  stage: { flexDirection: 'row', alignItems: 'baseline', gap: space[2], flexWrap: 'wrap' },
   shekel: { opacity: 0.8 },
   struck: { textDecorationLine: 'line-through' },
   tag: { gap: 2, alignItems: 'flex-start' },

@@ -386,7 +386,7 @@ function Reschedule({
       {showBar && slot && (
         <View style={[styles.confirmBar, { paddingHorizontal: margin, paddingBottom: bottomInset + space[4] }]}>
           <Text variant="callout">
-            الوقت الجديد: <Text weight={600}>{formatWhen(slot)}</Text>
+            الوقت الجديد: <Text variant="callout" weight={600}>{formatWhen(slot)}</Text>
           </Text>
           <Button
             title={sending ? 'جارٍ تغيير الوقت…' : 'غيّر الموعد'}

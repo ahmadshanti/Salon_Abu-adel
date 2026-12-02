@@ -150,7 +150,7 @@ export const ui = {
  * its own, shorter lineHeight.
  */
 export const text = {
-  largeTitle: { ...font(700), fontSize: 30, lineHeight: 42 },
+  largeTitle: { ...font(700), fontSize: 30, lineHeight: 44 },
   /** Prices and totals: Readex Pro's tall numerals at 22 pt, with room above them. */
   price: { ...font(700), fontSize: 22, lineHeight: 34 },
   title: { ...font(600), fontSize: 22, lineHeight: 32 },

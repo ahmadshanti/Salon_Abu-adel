@@ -4,7 +4,7 @@ import { countdownLine } from '../../lib/campaign';
 import type { Rail } from '../../lib/home-rails';
 import type { CampaignWindow, Category } from '../../lib/queries';
 import { colors, layout, radius, space, text } from '../../lib/theme';
-import { CARD_BODY, ProductCard } from '../products/ProductCard';
+import { CARD_BODY_ESTIMATE, ProductCard } from '../products/ProductCard';
 import { useScreenMargin } from '../ui/Screen';
 import { Skeleton } from '../ui/Skeleton';
 import { Text } from '../ui/Text';
@@ -79,14 +79,15 @@ export function CampaignRail({
 }
 
 /**
- * A card's width (about 2.3 in view: two whole ones and the edge of the next, so the row says it scrolls) and its
- * height, fixed: the 4:5 photo and room for a two-line name, so a row is the same height loading and loaded.
+ * A card's width (about 2.3 in view: two whole ones and the edge of the next, so the row says it scrolls), and the
+ * skeleton's height (the 4:5 photo and the card's usual text). Real cards size to their content; the row stretches
+ * them to the tallest, so they are equal.
  */
 function useCardSize() {
   const margin = useScreenMargin();
   const { width } = useWindowDimensions();
   const card = Math.floor((width - margin - layout.cardGap * 2) / 2.3);
-  return { card, height: Math.round(card * 1.25) + CARD_BODY };
+  return { card, height: Math.round(card * 1.25) + CARD_BODY_ESTIMATE };
 }
 
 /** A row's skeleton: the same title, cards of the same size. */
@@ -112,7 +113,7 @@ export function ProductRailSkeleton({ title }: { title: string }) {
 
 function RailCards({ rail, categories, onDark }: { rail: Rail; categories: Category[]; onDark?: boolean }) {
   const margin = useScreenMargin();
-  const { card, height } = useCardSize();
+  const { card } = useCardSize();
   const nameById = new Map(categories.map((c) => [c.id, c.name_ar]));
   return (
     <ScrollView
@@ -127,7 +128,7 @@ function RailCards({ rail, categories, onDark }: { rail: Rail; categories: Categ
           <Text variant="caption" tone={onDark ? 'onAccent' : 'muted'} numberOfLines={1} importantForAccessibility="no">
             {nameById.get(p.category_id) ?? ' '}
           </Text>
-          <View style={{ height }}>
+          <View style={styles.cardBox}>
             <ProductCard product={p} />
           </View>
         </View>
@@ -142,6 +143,7 @@ const styles = StyleSheet.create({
   countdown: { opacity: 0.85 },
   row: { gap: layout.cardGap, paddingVertical: space[1] },
   cell: { gap: space[1] },
+  cardBox: { flexGrow: 1 },
   skeletonRow: { flexDirection: 'row', overflow: 'hidden' },
   captionLine: { height: text.caption.lineHeight, justifyContent: 'center' },
   skeletonCard: { borderRadius: radius.md, marginVertical: 0 },
