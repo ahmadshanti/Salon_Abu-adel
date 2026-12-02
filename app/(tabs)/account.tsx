@@ -13,7 +13,7 @@ import { shownEmail } from '../../lib/account';
 import { getBarbers, getMyBookings, getMyFlag, getMyProfile } from '../../lib/data';
 import type { Profile } from '../../lib/queries';
 import { signOutLocal, useSession } from '../../lib/session';
-import { colors, font, radius, space, TOUCH } from '../../lib/theme';
+import { colors, font, radius, space, TOUCH, type } from '../../lib/theme';
 import { forgotPasswordUrl } from '../../lib/whatsapp';
 
 /*
@@ -57,6 +57,9 @@ function Deleted({ bookingsCancelled, onDone }: { bookingsCancelled: number; onD
   );
 }
 
+/** The RLMs keep «&» between the two names. */
+const CREDIT = 'تصميم وبرمجة: براء عفانة ‏&‏ أحمد شنطي';
+
 function Shell({ title, children, refresh, scrollRef }: {
   title: string;
   children: ReactNode;
@@ -85,6 +88,8 @@ function Shell({ title, children, refresh, scrollRef }: {
           </AppText>
           {children}
         </View>
+        {/* The credit, word for word (the website's footer), moved here from الرئيسية in the design pass (D3). */}
+        <AppText style={styles.credit}>{CREDIT}</AppText>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -243,4 +248,5 @@ const styles = StyleSheet.create({
   footerLink: { minHeight: TOUCH, justifyContent: 'center' },
   link: { fontSize: 14, color: colors.accentInk, textDecorationLine: 'underline' },
   signOut: { color: colors.inkMuted },
+  credit: { ...type.caption, color: colors.inkMuted, textAlign: 'center', marginTop: space[8] },
 });

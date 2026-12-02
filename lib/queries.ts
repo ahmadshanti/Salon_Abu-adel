@@ -4,6 +4,7 @@ import { rangeStart } from './bookings';
 import { discountPct } from './format';
 import { PHONE_MESSAGES, normalizeMobile, phoneProblem } from './phone';
 import type { DayHours, Week, Weekday } from './salon';
+import { SUPABASE_URL } from './config';
 
 /*
   Every read and write the app makes straight to Supabase (RLS and the database's functions decide what is allowed),
@@ -78,7 +79,14 @@ export async function getBarbers(db: Db): Promise<Barber[] | null> {
 
 export type StockState = 'in' | 'low' | 'out';
 
-export type Category = { id: string; slug: string; name_ar: string; description_ar: string | null };
+/** `icon`: one of the website's category icon names (components/CategoryIcon.tsx); null or unknown draws the perfume. */
+export type Category = { id: string; slug: string; name_ar: string; icon: string | null; description_ar: string | null };
+
+/**
+ * A published campaign running, or starting within 48 hours (catalog_variant_prices never shows one further ahead).
+ * The website's CampaignWindow. The app reads prices live, so price_ils above is already the campaign's while it runs.
+ */
+export type CampaignWindow = { slug: string; name_ar: string; starts_at: string; ends_at: string };
 
 /**
  * One product as a list shows it. Read live (no cache in the app), so the price is the one now: in a running
@@ -109,6 +117,8 @@ export type ProductCard = {
   created_at: string;
   /** Added within NEW_DAYS: the «جديد» ribbon (a discount's ribbon wins). */
   is_new: boolean;
+  /** The product's campaign (the earliest of its variants'), with its largest discount in the campaign. */
+  campaign: (CampaignWindow & { discount_pct: number | null }) | null;
 };
 
 /** A variant as the cart takes it (the website's OrderableVariant). */
@@ -125,11 +135,18 @@ export type OrderableVariant = {
 /** «جديد»: products added within this many days (the website's NEW_DAYS). */
 export const NEW_DAYS = 30;
 
-export type Catalog = { categories: Category[]; products: ProductCard[] };
+/** `campaigns`: the campaigns on the shelf (running, or starting within 48 hours), the earliest first. */
+export type Catalog = { categories: Category[]; products: ProductCard[]; campaigns: CampaignWindow[] };
 
 type RawVariant = { id: string; sku: string; price_ils: number | null; compare_at_price_ils: number | null; is_active: boolean; sort: number };
 type Availability = { variant_id: string; stock_state: StockState; label_ar?: string | null };
-type PriceRow = { variant_id: string; list_price_ils: number; compare_at_ils: number | null; price_now_ils: number };
+type PriceRow = {
+  variant_id: string; list_price_ils: number; compare_at_ils: number | null; price_now_ils: number;
+  campaign_slug?: string | null; campaign_name_ar?: string | null; campaign_price_ils?: number | null;
+  campaign_starts_at?: string | null; campaign_ends_at?: string | null;
+};
+const PRICE_COLUMNS =
+  'variant_id, list_price_ils, compare_at_ils, price_now_ils, campaign_slug, campaign_name_ar, campaign_price_ils, campaign_starts_at, campaign_ends_at';
 
 const PRODUCT_COLUMNS =
   'id, slug, name_ar, family_ar, price_ils, volume_ml, image_path, category_id, kind, sort, created_at';
@@ -152,14 +169,44 @@ function variantPrices(raw: RawVariant[], productPrice: number, availability: Ma
           : null;
       const now = row?.price_now_ils ?? list;
       const a = availability.get(v.id)!;
-      return { id: v.id, sku: v.sku, label: a.label_ar ?? null, price: now, compare: now < list ? list : listCompare, state: a.stock_state };
+      const campaign =
+        row?.campaign_slug && row.campaign_price_ils != null && row.campaign_starts_at && row.campaign_ends_at
+          ? {
+              slug: row.campaign_slug,
+              name_ar: row.campaign_name_ar ?? '',
+              starts_at: row.campaign_starts_at,
+              ends_at: row.campaign_ends_at,
+              price: row.campaign_price_ils,
+            }
+          : null;
+      return {
+        id: v.id, sku: v.sku, label: a.label_ar ?? null, price: now, compare: now < list ? list : listCompare, state: a.stock_state,
+        list, campaign,
+      };
     });
+}
+
+/**
+ * The product's campaign, the earliest of its variants' (the website's cardViews), and its largest discount in it:
+ * each variant in that campaign at the campaign's price against its regular one.
+ */
+function campaignOf(variants: ReturnType<typeof variantPrices>): ProductCard['campaign'] {
+  const first = variants
+    .map((v) => v.campaign)
+    .filter((c): c is NonNullable<typeof c> => c !== null)
+    .sort((a, b) => a.starts_at.localeCompare(b.starts_at))[0];
+  if (!first) return null;
+  const discounts = variants.flatMap((v) =>
+    v.campaign?.slug === first.slug && v.campaign.price < v.list ? [discountPct(v.campaign.price, v.list)] : [],
+  );
+  const { slug, name_ar, starts_at, ends_at } = first;
+  return { slug, name_ar, starts_at, ends_at, discount_pct: discounts.length ? Math.max(...discounts) : null };
 }
 
 /** Active categories and products as anon: the same for every visitor. Null when it couldn't load. */
 export async function getCatalog(db: Db): Promise<Catalog | null> {
   const [categories, products] = await Promise.all([
-    db.from('categories').select('id, slug, name_ar, description_ar').eq('is_active', true).order('sort'),
+    db.from('categories').select('id, slug, name_ar, icon, description_ar').eq('is_active', true).order('sort'),
     db
       .from('products')
       // FK hint: bundle_items / order_items link products and variants too, so a plain embed would be ambiguous.
@@ -185,10 +232,7 @@ export async function getCatalog(db: Db): Promise<Catalog | null> {
       ? db.from('variant_availability').select('variant_id, stock_state, label_ar').in('product_id', productIds)
       : Promise.resolve({ data: [], error: null }),
     variantIds.length
-      ? db
-          .rpc('catalog_variant_prices')
-          .select('variant_id, list_price_ils, compare_at_ils, price_now_ils')
-          .in('variant_id', variantIds)
+      ? db.rpc('catalog_variant_prices').select(PRICE_COLUMNS).in('variant_id', variantIds)
       : Promise.resolve({ data: [], error: null }),
   ]);
   if (availability.error || prices.error) {
@@ -240,9 +284,21 @@ export async function getCatalog(db: Db): Promise<Catalog | null> {
         option_names: optionNames,
         created_at: p.created_at,
         is_new: Date.parse(p.created_at) >= newSince,
+        campaign: campaignOf(variants),
       };
     });
-  return { categories: categories.data as Category[], products: cards };
+  const campaigns = new Map<string, CampaignWindow>();
+  for (const c of cards) {
+    if (c.campaign && !campaigns.has(c.campaign.slug)) {
+      const { slug, name_ar, starts_at, ends_at } = c.campaign;
+      campaigns.set(slug, { slug, name_ar, starts_at, ends_at });
+    }
+  }
+  return {
+    categories: categories.data as Category[],
+    products: cards,
+    campaigns: [...campaigns.values()].sort((a, b) => a.starts_at.localeCompare(b.starts_at)),
+  };
 }
 
 /** The categories that have a product on the shop, with how many, in their order (the website's categoryTiles). */
@@ -272,7 +328,7 @@ export type Variant = {
 
 export type BundleLine = { qty: number; slug: string | null; name_ar: string; label_ar: string | null; unit_price_ils: number };
 
-export type ProductDetail = Omit<ProductCard, 'only_variant' | 'option_names' | 'is_new'> & {
+export type ProductDetail = Omit<ProductCard, 'only_variant' | 'option_names' | 'is_new' | 'campaign'> & {
   description_ar: string | null;
   category: { slug: string; name_ar: string } | null;
   options: ProductOption[];
@@ -650,3 +706,63 @@ export async function rescheduleMyBooking(
   if (!data) return { ok: false, error: 'failed' };
   return { ok: true, starts_at: data.starts_at, barber_name_ar: data.barber_name_ar };
 }
+
+/* ---------- «زباينا المرتّبين» (website: src/lib/gallery.ts, src/lib/gallery-items.ts) ---------- */
+
+export type GalleryAspect = '9:16' | '4:5' | '1:1';
+
+/** The home screen shows the section only from this many items in the row (the website's GALLERY_MIN). */
+export const GALLERY_MIN = 3;
+
+export type GalleryItem = {
+  id: string;
+  kind: 'image' | 'video';
+  aspect: GalleryAspect;
+  /** The photo (1600px WebP) or the video (H.264 MP4, silent). */
+  src: string;
+  /** Video only: its poster (1080px WebP). */
+  poster: string | null;
+  /** 480px WebP: the photo, or the video's poster. */
+  sm: string;
+  width: number;
+  height: number;
+  /** «خلفية»: a photo shown behind the section, not a card in the row. */
+  backdrop: boolean;
+};
+
+/** A file in the public `gallery` bucket. */
+export const galleryFileUrl = (path: string) => `${SUPABASE_URL}/storage/v1/object/public/gallery/${path}`;
+
+/** The published gallery in the owner's order (RLS returns published rows only to anon), or null. */
+export async function getGallery(db: Db): Promise<GalleryItem[] | null> {
+  const { data, error } = await db
+    .from('gallery_items')
+    .select('id, kind, aspect, storage_path, poster_path, sm_path, width, height, is_backdrop')
+    .order('sort_order')
+    .order('created_at');
+  if (error) {
+    logError('gallery_items', error);
+    return null;
+  }
+  type Row = {
+    id: string; kind: 'image' | 'video'; aspect: GalleryAspect; storage_path: string; poster_path: string | null;
+    sm_path: string; width: number; height: number; is_backdrop: boolean;
+  };
+  return (data as Row[]).map((r) => ({
+    id: r.id,
+    kind: r.kind,
+    aspect: r.aspect,
+    src: galleryFileUrl(r.storage_path),
+    poster: r.poster_path ? galleryFileUrl(r.poster_path) : null,
+    sm: galleryFileUrl(r.sm_path),
+    width: r.width,
+    height: r.height,
+    backdrop: r.is_backdrop,
+  }));
+}
+
+/** The cards in the row (and the full-screen viewer): everything but the «خلفية» photos. GALLERY_MIN counts these. */
+export const rowItems = (items: GalleryItem[]) => items.filter((i) => !i.backdrop);
+
+/** The «خلفية» photos behind the section. */
+export const backdropPhotos = (items: GalleryItem[]) => items.filter((i) => i.backdrop && i.kind === 'image');

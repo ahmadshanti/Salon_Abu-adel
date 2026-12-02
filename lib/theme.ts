@@ -173,6 +173,8 @@ export const ui = {
   skeleton: colors.surfaceSunk,
   /** A green icon's tile in a list row. */
   iconTile: colors.accentWash,
+  /** A dark disc over a photo or a video (the full-screen gallery's counter and ×): the scrim, see-through. */
+  veil: 'rgba(13, 18, 16, 0.45)',
 } as const;
 
 /**
