@@ -9,7 +9,7 @@ import { PressableScale } from '../ui/PressableScale';
 /**
  * The heart on a product photo (cards and the product page), the website's WishlistHeart: a 44pt toggle in the photo's
  * top corner on a small white disc, filled green when saved, with a little beat as it fills (not with Reduce Motion).
- * Signed out it opens the sign-in sheet and saves the product after (lib/wishlist-store.ts).
+ * Signed out it saves on this phone; signing in merges the phone's list into the account (lib/wishlist-store.ts).
  */
 export function WishlistHeart({ productId, name, size = 18 }: { productId: string; name: string; size?: number }) {
   const saved = useSaved(productId);

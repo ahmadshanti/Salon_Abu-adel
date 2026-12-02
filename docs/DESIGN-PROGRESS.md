@@ -43,7 +43,7 @@ instead of asking; write each such choice under «Decisions to confirm».
 | D2 launch | done, approved | 556be69 |
 | D3 home (+ fixes) | done, approved | 736cce3, e9dc2dd |
 | D4 products, product page, cart | done, approved | 818872a |
-| 1. Wishlist without an account | not started | |
+| 1. Wishlist without an account | done | see git log «Wishlist without an account» |
 | 2. D5 booking flow | not started | |
 | 3. D6 account and sign-in | not started | |
 | 4. Reminders | not started | |
@@ -51,11 +51,21 @@ instead of asking; write each such choice under «Decisions to confirm».
 
 ## Step notes
 
-(Filled in as each step is done: what was built, what to test on the iPhone.)
+### 1. Wishlist without an account
+
+`lib/wishlist-store.ts` is now the website's store: signed out, hearts save to AsyncStorage (`adli-wishlist`, `{v:1,
+ids}`, newest first, 200 max) and never open sign-in; the first guest heart shows the website's hint once
+(`adli-wishlist-hint`). On sign-in (and at each launch while signed in) the phone's list goes through `wishlist_merge`,
+the phone's copy is cleared, then `my_wishlist_ids` is the list; a heart tapped during the sync wins over the answer.
+Sign-out returns to the (now empty) phone list, as on the website. `useWishlist()` is exported for the المفضلة grid (D6).
+Checked on web: a signed-out heart fills, shows the hint, is stored, and is still filled after a reload.
+Test on the iPhone: heart signed out (no sign-in sheet), close and reopen the app (still filled); then, once the mobile
+API is live, sign in and see the hearts saved as a guest stay filled (merged into the account).
 
 ## Decisions to confirm
 
-(Everything decided without the owner.)
+- Wishlist notices are toasts (the website's bottom status line has a «سجّل دخول» link inside; a toast can't hold a
+  link, so the hint says it in words). The merge-limit notice is a toast without the «افتح المفضلة» link.
 
 ## iPhone test checklist
 
