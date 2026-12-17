@@ -46,7 +46,8 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "brand:svgs": "node scripts/brand-svgs.mjs"
+    "brand:svgs": "node scripts/brand-svgs.mjs",
+    "check:open-now": "node scripts/open-now-check.mjs"
   },
   "private": true
 }

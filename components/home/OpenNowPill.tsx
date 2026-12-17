@@ -1,7 +1,7 @@
 import { ChevronLeft } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { hoursRows, openStatus, type Week } from '../../lib/salon';
+import { AppState, StyleSheet, View } from 'react-native';
+import { hoursRows, openStatus, type Extensions, type Week } from '../../lib/salon';
 import { colors, hairline, layout, radius, space, ui } from '../../lib/theme';
 import { ListGroup, ListRow } from '../ui/List';
 import { PressableScale } from '../ui/PressableScale';
@@ -9,18 +9,26 @@ import { Sheet } from '../ui/Sheet';
 import { Text } from '../ui/Text';
 
 /*
-  «مفتوح الآن، يغلق 10 مساءً» as a pill under the greeting (green dot when open), refreshed every 30 seconds, in the
-  salon's time zone (lib/salon openStatus). A tap opens the week's hours in a sheet, days with the same hours on one
+  «مفتوح الآن، يغلق 10 مساءً» as a pill under the greeting (green dot when open), refreshed every 30 seconds and
+  when the app comes back to the front, in the salon's time zone (lib/salon openStatus), with tonight's «مدّد دوام
+  اليوم» if there is one. The sheet's hours stay the fixed week: an extension is for one night. A tap opens the week's hours in a sheet, days with the same hours on one
   row, as on the website.
 */
-export function OpenNowPill({ week }: { week: Week }) {
+export function OpenNowPill({ week, extensions }: { week: Week; extensions?: Extensions }) {
   const [now, setNow] = useState(() => new Date());
   const [open, setOpen] = useState(false);
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 30_000);
-    return () => clearInterval(id);
+    // The interval sleeps in the background: the time again at once on coming back.
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') setNow(new Date());
+    });
+    return () => {
+      clearInterval(id);
+      sub.remove();
+    };
   }, []);
-  const status = openStatus(now, week);
+  const status = openStatus(now, week, extensions);
 
   return (
     <>

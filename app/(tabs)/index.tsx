@@ -107,7 +107,7 @@ export default function HomeScreen() {
     setRefreshing(false);
   }, []);
 
-  const { week, services, catalog, gallery: galleryItems, name, hero } = home;
+  const { week, extensions, services, catalog, gallery: galleryItems, name, hero } = home;
   const tiles = useMemo(() => (catalog ? categoryTiles(catalog) : []), [catalog]);
   const campaign = catalog?.campaigns[0] ?? null;
   const showGallery = galleryItems === undefined || (galleryItems !== null && rowItems(galleryItems).length >= GALLERY_MIN);
@@ -137,7 +137,7 @@ export default function HomeScreen() {
         <LargeTitle
           title={name ? `أهلاً ${name}` : 'أهلاً بك'}
           scrollY={scrollY}
-          subtitle={week ? <OpenNowPill week={week} /> : week === undefined ? <Skeleton width={220} height={layout.compact} round style={styles.pillSkeleton} /> : <View style={styles.pillSpace} />}
+          subtitle={week ? <OpenNowPill week={week} extensions={extensions} /> : week === undefined ? <Skeleton width={220} height={layout.compact} round style={styles.pillSkeleton} /> : <View style={styles.pillSpace} />}
         />
 
         <View style={[styles.stack, { paddingHorizontal: margin }]}>

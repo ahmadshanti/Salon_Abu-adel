@@ -3,7 +3,7 @@ import type { AvailabilityDay, BookingStatus, RescheduleDay } from './bookings';
 import { rangeStart } from './bookings';
 import { discountPct } from './format';
 import { PHONE_MESSAGES, normalizeMobile, phoneProblem } from './phone';
-import type { DayHours, Week, Weekday } from './salon';
+import type { DayHours, Extensions, Week, Weekday } from './salon';
 import { SUPABASE_URL } from './config';
 
 /*
@@ -50,6 +50,21 @@ export async function getWeek(db: Db): Promise<Week | null> {
     week[row.weekday] = { open: hhmm(row.open_time), close: hhmm(row.close_time) };
   }
   return week;
+}
+
+/**
+ * «مدّد دوام اليوم» from yesterday to 7 days ahead (salon_extensions()), for «مفتوح الآن». On a read error: none, so the
+ * fixed week shows alone and the hours never disappear because of it.
+ */
+export async function getExtensions(db: Db): Promise<Extensions> {
+  const { data, error } = await db.rpc('salon_extensions');
+  if (error) {
+    logError('salon_extensions', error);
+    return {};
+  }
+  const extensions: Extensions = {};
+  for (const row of (data ?? []) as { salon_date: string; close_time: string }[]) extensions[row.salon_date] = hhmm(row.close_time);
+  return extensions;
 }
 
 /** Active services in the salon's order. Add-ons (bookable_online false) are in the price list, not in booking. */

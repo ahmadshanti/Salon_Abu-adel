@@ -97,6 +97,15 @@ summary and review; on الرئيسية scroll slowly past the title and stop at
    the indicator is under the chosen segment and inside the track after every tap.
    Retest: pick +970 and +972 in sign-up, the cart, the booking review and بياناتي; the number stays fully visible.
 
+## Keeping up with the website (2026-12-17)
+
+1. **«مفتوح الآن» with «مدّد دوام اليوم»**. The pill reads `salon_extensions()` beside `salon_hours`, so an extended
+   night says «مفتوح الآن، يغلق 12:30 ليلاً» instead of «مغلق الآن». `openStatus` in `lib/salon.ts` is the website's, with
+   its 18 cases in `scripts/open-now-check.mjs` (`npm run check:open-now`). The week and its extensions are set in one
+   step and read again each time the app comes back to the front (`lib/home-store.ts`); a read error means no
+   extensions, never hidden hours. The hours sheet keeps the fixed week. Checked on web with a faked clock and answer:
+   extended, cancelled, extended again, read error. Retest on the iPhone with a real extension from the admin.
+
 ## Status
 
 | Step | State | Commit |

@@ -14,6 +14,9 @@ export type DayHours = { open: string; close: string } | null;
 /** The salon's week as `salon_hours` holds it. A weekday with no hours is closed. */
 export type Week = Record<Weekday, DayHours>;
 
+/** «مدّد دوام اليوم»: a salon day ("yyyy-mm-dd") → its later close, "HH:MM" (read by lib/queries.ts getExtensions). */
+export type Extensions = Record<string, string>;
+
 export const SALON = {
   name: 'صالون عدلي',
   owner: 'أبو عادل',
@@ -84,17 +87,28 @@ export function hoursRows(week: Week): { days: string; hours: string }[] {
 const localParts = new Intl.DateTimeFormat('en-US', {
   timeZone: SALON_TIME_ZONE,
   weekday: 'short',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
   hour: '2-digit',
   minute: '2-digit',
   hourCycle: 'h23',
 });
 const WEEKDAY_INDEX: Record<string, Weekday> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
 
-/** Weekday and minutes since midnight in the salon's time zone, whatever the phone's clock says. */
-function salonClock(at: Date): { day: Weekday; minutes: number } {
+/** Weekday, calendar date ("yyyy-mm-dd") and minutes since midnight in the salon's time zone, whatever the phone's
+ *  clock says. */
+function salonClock(at: Date): { day: Weekday; date: string; minutes: number } {
   const parts = Object.fromEntries(localParts.formatToParts(at).map((p) => [p.type, p.value]));
-  return { day: WEEKDAY_INDEX[parts.weekday], minutes: (Number(parts.hour) % 24) * 60 + Number(parts.minute) };
+  return {
+    day: WEEKDAY_INDEX[parts.weekday],
+    date: `${parts.year}-${parts.month}-${parts.day}`,
+    minutes: (Number(parts.hour) % 24) * 60 + Number(parts.minute),
+  };
 }
+
+/** "2026-12-01" → "2026-11-30" (plain calendar arithmetic, no time zone involved). */
+const dayBefore = (date: string) => new Date(Date.parse(`${date}T12:00:00Z`) - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
 export type OpenStatus = { open: true; label: string } | { open: false; label: string };
 
@@ -105,12 +119,24 @@ export type OpenStatus = { open: true; label: string } | { open: false; label: s
 const closeMinutes = (d: { open: string; close: string }) =>
   d.close <= '03:00' ? 24 * 60 + toMinutes(d.close) : toMinutes(d.close);
 
-/** «مفتوح الآن، يغلق 10 مساءً» / «مغلق الآن، يفتح اليوم 12 ظهراً» / «… يفتح السبت 12 ظهراً». */
-export function openStatus(at: Date, week: Week): OpenStatus {
-  const { day, minutes } = salonClock(at);
-  const today = week[day];
+/** A day's hours with its extension: the later close of the two (an extension is never earlier, but check anyway). */
+function withExtension(hours: DayHours, extended: string | undefined): DayHours {
+  if (!hours || !extended) return hours;
+  const longer = { open: hours.open, close: extended };
+  return closeMinutes(longer) > closeMinutes(hours) ? longer : hours;
+}
+
+/**
+ * «مفتوح الآن، يغلق 10 مساءً» / «مغلق الآن، يفتح اليوم 12 ظهراً» / «… يفتح السبت 12 ظهراً».
+ * `extensions` («مدّد دوام اليوم») move a salon day's close later: on such a night it says «مفتوح الآن، يغلق 1 ليلاً»
+ * until then. The salon day is the calendar day its hours start on, so today's hours take today's date and the
+ * hours after midnight take yesterday's.
+ */
+export function openStatus(at: Date, week: Week, extensions: Extensions = {}): OpenStatus {
+  const { day, date, minutes } = salonClock(at);
+  const today = withExtension(week[day], extensions[date]);
   // Still yesterday's evening: a close after midnight (01:30) runs into today's first hours.
-  const yesterday = week[((day + 6) % 7) as Weekday];
+  const yesterday = withExtension(week[((day + 6) % 7) as Weekday], extensions[dayBefore(date)]);
   if (yesterday && minutes + 24 * 60 < closeMinutes(yesterday)) {
     return { open: true, label: `مفتوح الآن، يغلق ${formatTime(yesterday.close)}` };
   }

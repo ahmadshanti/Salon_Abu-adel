@@ -4,6 +4,7 @@ import { supabase } from './supabase';
 /* The queries of lib/queries.ts bound to the app's client: what screens import. Types come from lib/queries.ts. */
 
 export const getWeek = () => q.getWeek(supabase);
+export const getExtensions = () => q.getExtensions(supabase);
 export const getServices = () => q.getServices(supabase);
 export const getBarbers = () => q.getBarbers(supabase);
 export const getCatalog = () => q.getCatalog(supabase);

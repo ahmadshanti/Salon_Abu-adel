@@ -1,9 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
-import { getCatalog, getGallery, getServices, getWeek } from './data';
+import { AppState } from 'react-native';
+import { getCatalog, getExtensions, getGallery, getServices, getWeek } from './data';
 import { myFirstName, myNextBooking, nextFreeTime } from './home';
 import type { Catalog, GalleryItem, MyBooking, SalonService } from './queries';
-import type { Week } from './salon';
+import type { Extensions, Week } from './salon';
 import { supabase } from './supabase';
 
 /*
@@ -16,7 +17,11 @@ import { supabase } from './supabase';
   - A failed read keeps what the phone had (a stale price list beats an empty screen); with nothing saved it is null
     and the screen says it couldn't load.
 
-  Saved: the hours, the services, the catalog, the gallery and the greeting's first name (with whose it is). Never the
+  - The hours are read again each time the app comes back to the front (refreshHours): «مدّد دوام اليوم» is decided the
+    same night, while the app may be sitting open in the background.
+
+  Saved: the hours with their extensions, the services, the catalog, the gallery and the greeting's first name (with
+  whose it is). Never the
   booking card: a coming booking or a free time is only true now, so it is always read fresh (also at launch).
 */
 
@@ -27,6 +32,8 @@ export type Hero = { kind: 'booking'; booking: MyBooking } | { kind: 'free'; at:
 /** undefined: not known yet (a skeleton); null: couldn't load and nothing saved. */
 export type HomeData = {
   week?: Week | null;
+  /** «مدّد دوام اليوم», for «مفتوح الآن». Set together with the week; none when the read failed. */
+  extensions?: Extensions;
   services?: SalonService[] | null;
   catalog?: Catalog | null;
   gallery?: GalleryItem[] | null;
@@ -35,7 +42,7 @@ export type HomeData = {
   hero?: Hero;
 };
 
-type Saved = Pick<HomeData, 'week' | 'services' | 'catalog' | 'gallery'> & { v: 1; name: string | null; nameOf: string | null };
+type Saved = Pick<HomeData, 'week' | 'extensions' | 'services' | 'catalog' | 'gallery'> & { v: 1; name: string | null; nameOf: string | null };
 
 let state: HomeData = {};
 const listeners = new Set<() => void>();
@@ -73,6 +80,7 @@ async function readSaved(userId: Promise<string | null>) {
     if (savedName.nameOf === null && saved.nameOf === uid) savedName = { name: saved.name, nameOf: saved.nameOf };
     set({
       week: state.week ?? saved.week,
+      extensions: state.extensions ?? saved.extensions,
       services: state.services ?? saved.services,
       catalog: state.catalog ?? saved.catalog,
       gallery: state.gallery ?? saved.gallery,
@@ -84,9 +92,21 @@ async function readSaved(userId: Promise<string | null>) {
 }
 
 function save() {
-  const { week, services, catalog, gallery } = state;
-  const saved: Saved = { v: 1, week, services, catalog, gallery, ...savedName };
+  const { week, extensions, services, catalog, gallery } = state;
+  const saved: Saved = { v: 1, week, extensions, services, catalog, gallery, ...savedName };
   AsyncStorage.setItem(KEY, JSON.stringify(saved)).catch(() => undefined);
+}
+
+/** The week and its extensions in one step, so the pill never says «مغلق» for a moment on an extended night. */
+async function loadHours() {
+  const [week, extensions] = await Promise.all([getWeek(), getExtensions()]);
+  set({ week: week ?? state.week ?? null, extensions });
+  return week;
+}
+
+/** The hours alone, fresh (the app came back to the front); a failed week keeps what is shown. */
+async function refreshHours() {
+  if (await loadHours()) save();
 }
 
 /**
@@ -94,13 +114,13 @@ function save() {
  * a failed one keeps what is shown. The booking card follows the services. Saved once all have answered.
  */
 export async function refreshHome() {
-  const keep = <K extends 'week' | 'services' | 'catalog' | 'gallery'>(key: K) => (value: HomeData[K] | null) => {
+  const keep = <K extends 'services' | 'catalog' | 'gallery'>(key: K) => (value: HomeData[K] | null) => {
     set({ [key]: value ?? state[key] ?? null } as HomeData);
     return value;
   };
   const services = getServices().then(keep('services'));
   const personal = services.then((list) => refreshPersonal(list));
-  const answers = await Promise.all([getWeek().then(keep('week')), services, getCatalog().then(keep('catalog')), getGallery().then(keep('gallery'))]);
+  const answers = await Promise.all([loadHours(), services, getCatalog().then(keep('catalog')), getGallery().then(keep('gallery'))]);
   if (answers.some(Boolean)) save();
   await personal;
 }
@@ -139,6 +159,9 @@ export function prefetchHome(): Promise<void> {
   if (!started) {
     void readSaved(currentUserId());
     started = refreshHome().catch(() => undefined);
+    AppState.addEventListener('change', (s) => {
+      if (s === 'active') refreshHours().catch(() => undefined);
+    });
   }
   return started;
 }
