@@ -2,7 +2,7 @@
   "expo": {
     "name": "عدلي",
     "slug": "salon-abu-adel",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "salon-abu-adel",
@@ -17,8 +17,10 @@
     },
     "android": {
       "adaptiveIcon": {
-        "foregroundImage": "./assets/images/adaptive-icon.png",
-        "backgroundColor": "#0F0F1A"
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
+        "backgroundImage": "./assets/images/android-icon-background.png",
+        "backgroundColor": "#3E7A5A",
+        "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "package": "com.mazenshanti.salonabuadel",
       "softwareKeyboardLayoutMode": "resize"
